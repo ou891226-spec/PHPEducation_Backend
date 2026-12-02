@@ -870,7 +870,7 @@ Request：`name`（必填）、`sort_order`、`status`（`draft`／`published`�
 
 - 卡片必須在已發布單元，否則 **404**；題目不在這位學生抽到的題目裡 **422**（`question_id`）。
 - **quiz**：`card`（含 `chapter`、`unit`）、`completed`、`completed_at`、`completion_method`、`has_quiz`、`question_count`、`questions`（每題另含 `answered`、`correct`、`last_status`）。
-- **作答一題**：交卷結果加上 `question_status`、`correct_count`、`total`、`completed`、`completed_at`，以及 `review`（我的答案、正確答案、說明）。已作答再交會 **422**。重新開啟小試身手時，已作答的題目也會帶 `review`。
+- **作答一題**：交卷結果加上 `question_status`（含 `selected_option_id`）、`correct_count`、`total`、`completed`、`completed_at`，以及 `review`（我的答案、正確答案、說明）。已作答再交會 **422**。重新開啟小試身手時，已作答的題目也會帶 `selected_option_id` 與 `review`。
 - **learning-progress**：`total`、`completed`、`summary`（`completed`／`retry`／`in_progress`／`not_started` 張數）、`last_activity`（上次作答的題目與知識卡）、`chapters` → `units` → `knowledge_cards`（每張含 `has_quiz`、`question_total`、`answered_count`、`correct_count`、`status`、`last_answered_at`）。
 - **learning-analytics**（只用學生自己的資料）：
   - `progress_percent`：知識卡完成百分比。

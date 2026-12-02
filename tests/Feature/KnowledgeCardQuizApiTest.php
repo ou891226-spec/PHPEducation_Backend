@@ -54,6 +54,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertJsonPath('system_status', 'wrong')
             ->assertJsonPath('question_status.answered', true)
             ->assertJsonPath('question_status.correct', false)
+            ->assertJsonPath('question_status.selected_option_id', $this->wrongOption($choice))
             ->assertJsonPath('completed', false)
             ->assertJsonPath('review.correct_answer', $choice->options->firstWhere('is_answer', true)?->title);
 
@@ -76,6 +77,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->getJson($base)
             ->assertOk()
             ->assertJsonPath('questions.0.answered', true)
+            ->assertJsonPath('questions.0.selected_option_id', $this->wrongOption($choice))
             ->assertJsonPath('questions.0.review.correct_answer', $choice->options->firstWhere('is_answer', true)?->title);
 
         $this->withToken($this->loginToken('teacher@school.edu.tw'))

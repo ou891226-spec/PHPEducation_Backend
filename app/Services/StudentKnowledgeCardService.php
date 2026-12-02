@@ -121,7 +121,7 @@ class StudentKnowledgeCardService
 
     /**
      * @param  Collection<int, Question>  $questions
-     * @return array<int, array{answered: bool, correct: bool, last_status: string|null}>
+     * @return array<int, array{answered: bool, correct: bool, last_status: string|null, selected_option_id: int|null}>
      */
     private function questionStatuses(Student $student, Collection $questions): array
     {
@@ -130,17 +130,21 @@ class StudentKnowledgeCardService
             ->where('source', QuestionRecord::SOURCE_QUIZ)
             ->whereIn('question_id', $questions->pluck('id'))
             ->orderBy('id')
-            ->get(['question_id', 'system_status'])
+            ->get(['question_id', 'system_status', 'result'])
             ->groupBy('question_id');
 
         return $questions
             ->mapWithKeys(function (Question $question) use ($records) {
                 $items = $records->get($question->id, collect());
+                $last = $items->last();
 
                 return [$question->id => [
                     'answered' => $items->isNotEmpty(),
                     'correct' => $items->contains('system_status', QuestionRecord::STATUS_CORRECT),
-                    'last_status' => $items->last()?->system_status,
+                    'last_status' => $last?->system_status,
+                    'selected_option_id' => $question->usesOptions() && $last !== null
+                        ? (int) $last->result
+                        : null,
                 ]];
             })
             ->all();
