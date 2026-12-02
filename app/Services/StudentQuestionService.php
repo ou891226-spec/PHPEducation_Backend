@@ -86,12 +86,12 @@ class StudentQuestionService
     }
 
     /**
-     * 題目練習作答後的檢討：我的答案、正確答案與說明。
+     * 作答後的檢討：我的答案、正確答案與說明。
      * 實作題要老師批改完才給參考答案。
      *
      * @return array{my_answer: string|null, correct_answer: string|null, subs: list<array<string, mixed>>, explanation: string|null}
      */
-    private function review(Question $question, QuestionRecord $record): array
+    public function review(Question $question, QuestionRecord $record): array
     {
         if ($question->usesOptions()) {
             $chosen = $question->options->firstWhere('id', (int) $record->result);
@@ -136,7 +136,7 @@ class StudentQuestionService
     }
 
     /**
-     * 題目練習每題只能作答一次；即學即測的紀錄不算在內。
+     * 題目練習每題只能作答一次；小試身手的紀錄不算在內。
      *
      * @param  list<int>  $questionIds
      * @return array<int, array{record_id: int, status: string|null, answered_at: string|null}>
@@ -158,6 +158,15 @@ class StudentQuestionService
             ->all();
     }
 
+    private function hasSourceRecord(Student $student, int $questionId, string $source): bool
+    {
+        return QuestionRecord::query()
+            ->where('student_id', $student->id)
+            ->where('source', $source)
+            ->where('question_id', $questionId)
+            ->exists();
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -169,9 +178,12 @@ class StudentQuestionService
         string $source = QuestionRecord::SOURCE_PRACTICE,
     ): array {
         $question = $this->enrolledQuestion($student, $questionId);
-        $isPractice = $source === QuestionRecord::SOURCE_PRACTICE;
+        $onceOnly = in_array($source, [
+            QuestionRecord::SOURCE_PRACTICE,
+            QuestionRecord::SOURCE_QUIZ,
+        ], true);
 
-        if ($isPractice && $this->practiceRecords($student, [$question->id]) !== []) {
+        if ($onceOnly && $this->hasSourceRecord($student, $question->id, $source)) {
             throw ValidationException::withMessages([
                 'question' => ['此題已作答過，每題只能回答一次。'],
             ]);
@@ -186,8 +198,8 @@ class StudentQuestionService
             ]),
         };
 
-        // 即學即測可重試，不能先給答案
-        if ($isPractice) {
+        // 題目練習與小試身手都只能答一次，交卷後給正確答案與說明
+        if ($onceOnly) {
             $record = QuestionRecord::query()->with('subs')->findOrFail($response['record']['id']);
             $response['review'] = $this->review($question, $record);
         }

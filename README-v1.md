@@ -280,7 +280,7 @@ tests/Feature                    API 功能測試
 ### question_records / question_record_subs
 
 - 選擇／是非只寫總表；填空／除錯／解讀另寫每格子表。
-- `source`：`practice` 題目練習（每題只能答一次）、`quiz` 小試身手（可重答）。
+- `source`：`practice` 題目練習、`quiz` 小試身手（兩者都是每題只能答一次）。
 - 總表 `solo`：
   - 選擇／是非：抄學生所選選項的 `solo`。
   - 填空：全對時抄第一格正解的 `solo`（老師出題時設定）；沒全對為 `1`（`result` 記 `correct`／`total`）。
@@ -858,7 +858,7 @@ Request：`name`（必填）、`sort_order`、`status`（`draft`／`published`�
 
 ## 小試身手與學習進度
 
-每張知識卡的小試身手：從**只掛這張卡**的 `B11` 選擇／是非題抽題，每位學生固定抽 5 題（不足 5 題就全出，順序固定）。抽到的題目都答過就完成這張卡，不論對錯；答錯可以重答。沒有小試身手題目的卡，按「我已讀完」即完成。
+每張知識卡的小試身手：從**只掛這張卡**的 `B11` 選擇／是非題抽題，每位學生固定抽 5 題（不足 5 題就全出，順序固定）。抽到的題目都答過就完成這張卡，不論對錯；每題只能答一次，交卷後回傳正確答案與說明。沒有小試身手題目的卡，按「我已讀完」即完成。
 
 | Method | URL | 說明 |
 |--------|-----|------|
@@ -870,11 +870,11 @@ Request：`name`（必填）、`sort_order`、`status`（`draft`／`published`�
 
 - 卡片必須在已發布單元，否則 **404**；題目不在這位學生抽到的題目裡 **422**（`question_id`）。
 - **quiz**：`card`（含 `chapter`、`unit`）、`completed`、`completed_at`、`completion_method`、`has_quiz`、`question_count`、`questions`（每題另含 `answered`、`correct`、`last_status`）。
-- **作答一題**：交卷結果加上 `question_status`、`correct_count`、`total`、`completed`、`completed_at`；不回 `review`，避免直接看到答案。
+- **作答一題**：交卷結果加上 `question_status`、`correct_count`、`total`、`completed`、`completed_at`，以及 `review`（我的答案、正確答案、說明）。已作答再交會 **422**。重新開啟小試身手時，已作答的題目也會帶 `review`。
 - **learning-progress**：`total`、`completed`、`summary`（`completed`／`retry`／`in_progress`／`not_started` 張數）、`last_activity`（上次作答的題目與知識卡）、`chapters` → `units` → `knowledge_cards`（每張含 `has_quiz`、`question_total`、`answered_count`、`correct_count`、`status`、`last_answered_at`）。
 - **learning-analytics**（只用學生自己的資料）：
   - `progress_percent`：知識卡完成百分比。
-  - `bloom_radar`：每個 Bloom 層級的 `question_count`、`answered_count`（已批改）、`correct_count`、`rate`（答對率，沒有已批改的題目時為 `null`）。只算題目練習，小試身手可重答不列入。
+  - `bloom_radar`：每個 Bloom 層級的 `question_count`、`answered_count`（已批改）、`correct_count`、`rate`（答對率，沒有已批改的題目時為 `null`）。只算題目練習，小試身手不列入。
   - `activities.knowledge_cards`：`done`、`total`。
   - `activities.practice`：`total`、`answered`、`graded`、`correct`、`rate`，以及 `scopes`（四種範圍各自的同樣欄位）。
   - `activities.chapters`：每章 `done`、`total`。

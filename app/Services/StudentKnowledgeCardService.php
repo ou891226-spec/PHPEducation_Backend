@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  * 學生知識卡學習：即學即測與完成狀態。
  *
  * - 即學即測題目：只掛此知識卡的 B11（記憶／事實）選擇題與是非題，每位學生固定抽 5 題；跨卡題留在題目練習
- * - 抽到的題目都作答過 → 知識卡完成（不論對錯）；答錯可重答
+ * - 抽到的題目都作答過 → 知識卡完成（不論對錯）；每題只能答一次，交卷後給正確答案與說明
  * - 沒有 B11 題目：按「我已讀完」即完成
  */
 class StudentKnowledgeCardService
@@ -43,6 +43,7 @@ class StudentKnowledgeCardService
         $card = $this->publishedCard($course, $cardId);
         $questions = $this->quizQuestions($student, $course, $card);
         $statuses = $this->questionStatuses($student, $questions);
+        $reviews = $this->questionReviews($student, $questions);
         $completion = $this->syncCompletion($student, $course, $card, $questions, $statuses);
         $unit = $this->publishedUnitOf($course, $card);
 
@@ -68,10 +69,18 @@ class StudentKnowledgeCardService
             'has_quiz' => $questions->isNotEmpty(),
             'question_count' => $questions->count(),
             'questions' => $questions
-                ->map(fn (Question $question) => [
-                    ...$this->questionService->formatQuestionForStudent($question),
-                    ...$statuses[$question->id],
-                ])
+                ->map(function (Question $question) use ($statuses, $reviews) {
+                    $payload = [
+                        ...$this->questionService->formatQuestionForStudent($question),
+                        ...$statuses[$question->id],
+                    ];
+
+                    if (isset($reviews[$question->id])) {
+                        $payload['review'] = $reviews[$question->id];
+                    }
+
+                    return $payload;
+                })
                 ->values()
                 ->all(),
         ];
@@ -118,6 +127,7 @@ class StudentKnowledgeCardService
     {
         $records = QuestionRecord::query()
             ->where('student_id', $student->id)
+            ->where('source', QuestionRecord::SOURCE_QUIZ)
             ->whereIn('question_id', $questions->pluck('id'))
             ->orderBy('id')
             ->get(['question_id', 'system_status'])
@@ -134,6 +144,38 @@ class StudentKnowledgeCardService
                 ]];
             })
             ->all();
+    }
+
+    /**
+     * @param  Collection<int, Question>  $questions
+     * @return array<int, array{my_answer: string|null, correct_answer: string|null, subs: list<array<string, mixed>>, explanation: string|null}>
+     */
+    private function questionReviews(Student $student, Collection $questions): array
+    {
+        if ($questions->isEmpty()) {
+            return [];
+        }
+
+        $records = QuestionRecord::query()
+            ->with('subs')
+            ->where('student_id', $student->id)
+            ->where('source', QuestionRecord::SOURCE_QUIZ)
+            ->whereIn('question_id', $questions->pluck('id'))
+            ->orderBy('id')
+            ->get()
+            ->keyBy('question_id');
+
+        $reviews = [];
+        foreach ($questions as $question) {
+            $record = $records->get($question->id);
+            if ($record === null) {
+                continue;
+            }
+
+            $reviews[$question->id] = $this->questionService->review($question, $record);
+        }
+
+        return $reviews;
     }
 
     /**

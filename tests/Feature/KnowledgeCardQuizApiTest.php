@@ -54,23 +54,29 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertJsonPath('system_status', 'wrong')
             ->assertJsonPath('question_status.answered', true)
             ->assertJsonPath('question_status.correct', false)
-            ->assertJsonPath('completed', false);
+            ->assertJsonPath('completed', false)
+            ->assertJsonPath('review.correct_answer', $choice->options->firstWhere('is_answer', true)?->title);
 
         $this->withToken($token)
             ->postJson("{$base}/questions/{$choice->id}", ['option_id' => $this->correctOption($choice)])
-            ->assertOk()
-            ->assertJsonPath('correct_count', 1)
-            ->assertJsonPath('completed', false);
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('question');
 
         $this->withToken($token)
             ->postJson("{$base}/questions/{$trueFalse->id}", ['option_id' => $this->correctOption($trueFalse)])
             ->assertOk()
             ->assertJsonPath('system_status', 'correct')
-            ->assertJsonPath('correct_count', 2)
+            ->assertJsonPath('correct_count', 1)
             ->assertJsonPath('completed', true)
-            ->assertJsonMissingPath('review');
+            ->assertJsonPath('review.correct_answer', $trueFalse->options->firstWhere('is_answer', true)?->title);
 
-        $this->assertSame(3, QuestionRecord::query()->where('source', QuestionRecord::SOURCE_QUIZ)->count());
+        $this->assertSame(2, QuestionRecord::query()->where('source', QuestionRecord::SOURCE_QUIZ)->count());
+
+        $this->withToken($token)
+            ->getJson($base)
+            ->assertOk()
+            ->assertJsonPath('questions.0.answered', true)
+            ->assertJsonPath('questions.0.review.correct_answer', $choice->options->firstWhere('is_answer', true)?->title);
 
         $this->withToken($this->loginToken('teacher@school.edu.tw'))
             ->getJson("/api/v1/teacher/courses/{$courseId}/question-records")
@@ -198,9 +204,8 @@ class KnowledgeCardQuizApiTest extends TestCase
 
         $this->withToken($token)
             ->postJson("{$base}/questions/{$second->id}", ['option_id' => $this->correctOption($second)])
-            ->assertOk()
-            ->assertJsonPath('correct_count', 2)
-            ->assertJsonPath('completed', true);
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('question');
     }
 
     public function test_learning_analytics_uses_only_own_records(): void
@@ -239,7 +244,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->postJson("{$base}/{$cardId}/quiz/questions/{$remember->id}", ['option_id' => $this->correctOption($remember)])
             ->assertOk()
             ->assertJsonPath('completed', true)
-            ->assertJsonMissingPath('review');
+            ->assertJsonPath('review.correct_answer', $remember->options->firstWhere('is_answer', true)?->title);
 
         // 別卡沒有 B11 題目：讀完即完成，應用題改在題目練習作答
         $this->withToken($token)
