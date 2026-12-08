@@ -56,6 +56,7 @@ class TeacherStatsService
         foreach ($this->courseQuestions($course) as $question) {
             $solo = max([
                 0,
+                (int) ($question->solo ?? 0),
                 ...$question->options->map(fn (QuestionOption $option) => (int) $option->solo)->all(),
                 ...$question->subAnswers->map(fn (QuestionSubAnswer $sub) => (int) $sub->solo)->all(),
             ]);

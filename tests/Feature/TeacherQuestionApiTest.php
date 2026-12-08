@@ -405,7 +405,8 @@ class TeacherQuestionApiTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('question.sub_answers.0.sub_id', 2)
             ->assertJsonPath('question.sub_answers.0.answer', '$name = "Tom";')
-            ->assertJsonPath('question.sub_answers.0.description', 'PHP 敘述結尾缺少分號 ;');
+            ->assertJsonPath('question.sub_answers.0.description', 'PHP 敘述結尾缺少分號 ;')
+            ->assertJsonPath('question.sub_answers.0.solo', 4);
 
         $this->withToken($this->teacherToken())
             ->postJson("/api/v1/teacher/courses/{$courseId}/questions", [
@@ -418,6 +419,7 @@ class TeacherQuestionApiTest extends TestCase
                     [
                         'sub_id' => 1,
                         'answer' => 'A',
+                        'solo' => 5,
                         'description' => '$a 的值為 5，$b 的值為 10，因為 5 < 10 成立，所以執行 echo "A"。',
                     ],
                 ],
@@ -425,6 +427,7 @@ class TeacherQuestionApiTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('question.type', Question::TYPE_INTERPRET)
             ->assertJsonPath('question.sub_answers.0.answer', 'A')
+            ->assertJsonPath('question.sub_answers.0.solo', 5)
             ->assertJsonPath('question.sub_answers.0.description', '$a 的值為 5，$b 的值為 10，因為 5 < 10 成立，所以執行 echo "A"。');
     }
 
@@ -446,6 +449,7 @@ class TeacherQuestionApiTest extends TestCase
             ->assertJsonPath('question.starter_code', null)
             ->assertJsonPath('question.expected_output', null)
             ->assertJsonPath('question.reference_answer', null)
+            ->assertJsonPath('question.solo', 4)
             ->assertJsonCount(0, 'question.options')
             ->assertJsonCount(0, 'question.sub_answers');
 
@@ -459,11 +463,13 @@ class TeacherQuestionApiTest extends TestCase
                 'starter_code' => "\$a = 10;\n\$b = 20;",
                 'expected_output' => '30',
                 'reference_answer' => "\$a = 10;\n\$b = 20;\n\$result = \$a + \$b;\necho \$result;",
+                'solo' => 5,
             ])
             ->assertCreated()
             ->assertJsonPath('question.starter_code', "\$a = 10;\n\$b = 20;")
             ->assertJsonPath('question.expected_output', '30')
-            ->assertJsonPath('question.reference_answer', "\$a = 10;\n\$b = 20;\n\$result = \$a + \$b;\necho \$result;");
+            ->assertJsonPath('question.reference_answer', "\$a = 10;\n\$b = 20;\n\$result = \$a + \$b;\necho \$result;")
+            ->assertJsonPath('question.solo', 5);
     }
 
     public function test_teacher_can_show_knowledge_card_example_to_students(): void

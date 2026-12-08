@@ -41,6 +41,7 @@ class StoreTeacherQuestionRequest extends FormRequest
             'starter_code' => ['nullable', 'string'],
             'expected_output' => ['nullable', 'string'],
             'reference_answer' => ['nullable', 'string'],
+            'solo' => ['nullable', 'integer', 'between:1,5'],
             'knowledge_card_ids' => ['required', 'array', 'min:1'],
             'knowledge_card_ids.*' => ['integer', 'distinct', 'exists:knowledge_cards,id'],
             'options' => array_filter([

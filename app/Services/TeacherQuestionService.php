@@ -8,6 +8,7 @@ use App\Models\Course;
 use App\Models\KnowledgeCard;
 use App\Models\Question;
 use App\Models\QuestionOption;
+use App\Models\QuestionRecord;
 use App\Models\QuestionSubAnswer;
 use App\Models\Teacher;
 use Illuminate\Database\Eloquent\Builder;
@@ -54,6 +55,7 @@ class TeacherQuestionService
                 'starter_code' => $this->codingField($data, 'starter_code'),
                 'expected_output' => $this->codingField($data, 'expected_output'),
                 'reference_answer' => $this->codingField($data, 'reference_answer'),
+                'solo' => $this->codingSolo($data),
             ]);
 
             $this->syncChildren($question, $data);
@@ -93,6 +95,7 @@ class TeacherQuestionService
                 'starter_code' => $this->codingField($data, 'starter_code'),
                 'expected_output' => $this->codingField($data, 'expected_output'),
                 'reference_answer' => $this->codingField($data, 'reference_answer'),
+                'solo' => $this->codingSolo($data),
             ]);
 
             $this->syncChildren($question->fresh(), $data);
@@ -140,9 +143,10 @@ class TeacherQuestionService
         }
 
         if (in_array($question->type, Question::SUB_ANSWER_TYPES, true)) {
-            $defaultSolo = $question->type === Question::TYPE_FILL
-                ? Bloom::defaultCorrectSolo($question->bloom_id)
-                : QuestionSubAnswer::SOLO_CORRECT;
+            $defaultSolo = match ($question->type) {
+                Question::TYPE_FILL => Bloom::defaultCorrectSolo($question->bloom_id),
+                default => QuestionRecord::SOLO_RELATIONAL,
+            };
             foreach ($data['sub_answers'] as $sub) {
                 $question->subAnswers()->create([
                     'sub_id' => (int) $sub['sub_id'],
@@ -245,6 +249,22 @@ class TeacherQuestionService
         return $value;
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function codingSolo(array $data): ?int
+    {
+        if (($data['type'] ?? null) !== Question::TYPE_CODING) {
+            return null;
+        }
+
+        if (! isset($data['solo']) || $data['solo'] === null || $data['solo'] === '') {
+            return QuestionRecord::SOLO_RELATIONAL;
+        }
+
+        return (int) $data['solo'];
+    }
+
     private function ownedCourse(Teacher $teacher, int $courseId): Course
     {
         $course = Course::query()
@@ -299,6 +319,7 @@ class TeacherQuestionService
             'starter_code' => $question->starter_code,
             'expected_output' => $question->expected_output,
             'reference_answer' => $question->reference_answer,
+            'solo' => $question->solo !== null ? (int) $question->solo : null,
             'knowledge_card_ids' => $question->knowledgeCards->pluck('id')->values()->all(),
             'knowledge_cards' => $question->knowledgeCards
                 ->map(fn (KnowledgeCard $card) => [

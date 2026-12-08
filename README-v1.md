@@ -247,6 +247,7 @@ tests/Feature                    API 功能測試
 | show_example | 是否給學生看知識卡範例（預設否） |
 | starter_code | 實作題已知條件（給學生看） |
 | expected_output / reference_answer | 實作題期望輸出、參考答案（學生看不到） |
+| solo | 實作題標註的 SOLO（1–5，可空；其他題型為 null） |
 
 ### bloom
 
@@ -760,21 +761,21 @@ Request：`name`（必填）、`sort_order`、`status`（`draft`／`published`�
 {
   "type": "debug",
   "question_content": "請找出錯誤並修正。\n<?php\n$name = \"Tom\"\necho $name;",
-  "sub_answers": [{ "sub_id": 2, "answer": "$name = \"Tom\";", "description": "PHP 敘述結尾缺少分號 ;" }]
+  "sub_answers": [{ "sub_id": 2, "answer": "$name = \"Tom\";", "solo": 4, "description": "PHP 敘述結尾缺少分號 ;" }]
 }
 ```
 
-**解讀**：提問與程式碼用 `<!--code-stem-->` 分開，`sub_answers` 為預期輸出（`description` 交卷後才給學生看），可多個小題。其他也算對的輸出同樣用 `accepted_answers`。
+**解讀**：提問與程式碼用 `<!--code-stem-->` 分開，`sub_answers` 為預期輸出（`description` 交卷後才給學生看），可多個小題。其他也算對的輸出同樣用 `accepted_answers`。每格 `solo` 選填（1–5），沒傳時預設 4。
 
 ```json
 {
   "type": "interpret",
   "question_content": "請解讀以下 PHP 程式，說明最後會輸出什麼。\n<!--code-stem-->\n$a = 5;\n$b = 10;\nif ($a < $b) {\n    echo \"A\";\n}",
-  "sub_answers": [{ "sub_id": 1, "answer": "A", "description": "$a 為 5、$b 為 10，條件成立所以輸出 A。" }]
+  "sub_answers": [{ "sub_id": 1, "answer": "A", "solo": 4, "description": "$a 為 5、$b 為 10，條件成立所以輸出 A。" }]
 }
 ```
 
-**實作**：不自動比對，也沒有 AI 批改，由老師覆核時給 Bloom。
+**實作**：不自動比對；AI 批改與老師覆核另給作答 SOLO。出題可帶 `solo`（1–5）作為題目標註，沒傳時預設 4。
 
 ```json
 {
@@ -782,7 +783,8 @@ Request：`name`（必填）、`sort_order`、`status`（`draft`／`published`�
   "question_content": "請使用 PHP 撰寫程式，將兩個數字相加後輸出結果。",
   "starter_code": "$a = 10;\n$b = 20;",
   "expected_output": "30",
-  "reference_answer": "$a = 10;\n$b = 20;\n$result = $a + $b;\necho $result;"
+  "reference_answer": "$a = 10;\n$b = 20;\n$result = $a + $b;\necho $result;",
+  "solo": 4
 }
 ```
 
@@ -888,7 +890,7 @@ Request：`name`（必填）、`sort_order`、`status`（`draft`／`published`�
 | Method | URL | 說明 |
 |--------|-----|------|
 | GET | `/api/v1/teacher/courses/{courseId}/stats/bloom` | 根據教材：每個單元在 `B11`–`B43` 各有幾題 |
-| GET | `/api/v1/teacher/courses/{courseId}/stats/solo` | 根據教材：每題取標註最高的 SOLO（選項、子題答案取最高），統計 `S1`–`S5` 題數；實作題沒有標註不列入 |
+| GET | `/api/v1/teacher/courses/{courseId}/stats/solo` | 根據教材：每題取標註最高的 SOLO（選項、子題答案、實作題 `solo` 取最高），統計 `S1`–`S5` 題數 |
 | GET | `/api/v1/teacher/courses/{courseId}/stats/student-solo` | 根據學生作答：題目練習作答的 SOLO 次數。加 `?student_id=` 看單一學生，不加為全班；小試身手與待批改不列入 |
 
 ```json

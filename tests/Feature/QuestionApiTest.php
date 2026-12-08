@@ -263,8 +263,8 @@ class QuestionApiTest extends TestCase
 
         foreach ($cases as $index => [$answers, $solo]) {
             $question = $this->makeQuestion($this->yingCourse(), Question::TYPE_INTERPRET, "解讀{$index}");
-            QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 1, 'answer' => 'A', 'solo' => 2]);
-            QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 2, 'answer' => 'B', 'solo' => 2]);
+            QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 1, 'answer' => 'A', 'solo' => 4]);
+            QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 2, 'answer' => 'B', 'solo' => 4]);
 
             $this->withToken($this->studentToken())
                 ->postJson("/api/v1/student/questions/{$question->id}/submit", ['answers' => $answers])
@@ -277,8 +277,8 @@ class QuestionApiTest extends TestCase
     public function test_teacher_can_review_with_solo_levels(): void
     {
         $question = $this->makeQuestion($this->yingCourse(), Question::TYPE_INTERPRET, '解讀覆核');
-        QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 1, 'answer' => 'A', 'solo' => 2]);
-        QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 2, 'answer' => 'B', 'solo' => 2]);
+        QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 1, 'answer' => 'A', 'solo' => 4]);
+        QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 2, 'answer' => 'B', 'solo' => 4]);
 
         $recordId = $this->withToken($this->studentToken())
             ->postJson("/api/v1/student/questions/{$question->id}/submit", ['answers' => ['1' => 'A', '2' => 'y']])
@@ -322,8 +322,8 @@ class QuestionApiTest extends TestCase
 
         foreach ($cases as $index => [$answers, $solo, $status]) {
             $question = $this->makeQuestion($this->yingCourse(), Question::TYPE_DEBUG, "除錯{$index}");
-            QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 4, 'answer' => 'echo $a;', 'solo' => 3]);
-            QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 9, 'answer' => 'return $b;', 'solo' => 2]);
+            QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 4, 'answer' => 'echo $a;', 'solo' => 4]);
+            QuestionSubAnswer::query()->create(['question_id' => $question->id, 'sub_id' => 9, 'answer' => 'return $b;', 'solo' => 4]);
 
             $this->withToken($this->studentToken())
                 ->postJson("/api/v1/student/questions/{$question->id}/submit", ['answers' => $answers])

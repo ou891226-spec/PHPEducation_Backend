@@ -53,12 +53,14 @@ class Question extends Model
         'starter_code',
         'expected_output',
         'reference_answer',
+        'solo',
     ];
 
     protected function casts(): array
     {
         return [
             'show_example' => 'boolean',
+            'solo' => 'integer',
         ];
     }
 
@@ -110,7 +112,7 @@ class Question extends Model
 
     /**
      * 整題全對時的 SOLO（Bloom × SOLO 評量準則）：
-     * 選擇／是非照正解選項；填空 B11 為 S2、其他 S3；解讀、除錯、實作為 S4。
+     * 選擇／是非照正解選項；填空依第一格；解讀／除錯依子答案；實作依題目標註；都沒設時解讀／除錯／實作為 S4。
      */
     public function fullCorrectSolo(): int
     {
@@ -119,6 +121,9 @@ class Question extends Model
                 ?: Bloom::defaultCorrectSolo($this->bloom_id)),
             // 填空全對時，以第一個子答案設定的 SOLO 作為整題層級。
             self::TYPE_FILL => (int) ($this->subAnswers->first()?->solo ?: Bloom::defaultCorrectSolo($this->bloom_id)),
+            self::TYPE_INTERPRET => (int) ($this->subAnswers->first()?->solo ?: QuestionRecord::SOLO_RELATIONAL),
+            self::TYPE_DEBUG => (int) ($this->subAnswers->max('solo') ?: QuestionRecord::SOLO_RELATIONAL),
+            self::TYPE_CODING => (int) ($this->solo ?: QuestionRecord::SOLO_RELATIONAL),
             default => QuestionRecord::SOLO_RELATIONAL,
         };
     }

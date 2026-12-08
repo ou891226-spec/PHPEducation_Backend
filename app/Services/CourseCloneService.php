@@ -201,6 +201,7 @@ class CourseCloneService
                 'starter_code' => $oldQuestion->starter_code,
                 'expected_output' => $oldQuestion->expected_output,
                 'reference_answer' => $oldQuestion->reference_answer,
+                'solo' => $oldQuestion->solo,
             ]);
 
             foreach ($oldQuestion->options as $oldOption) {

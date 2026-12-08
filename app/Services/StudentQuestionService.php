@@ -359,7 +359,7 @@ class StudentQuestionService
         )->count();
 
         return match (true) {
-            $exactRight === $total => QuestionRecord::SOLO_RELATIONAL,
+            $exactRight === $total => (int) ($keys->max('solo') ?: QuestionRecord::SOLO_RELATIONAL),
             $lineRight * 2 > $total && $answerRight * 2 > $total => QuestionRecord::SOLO_ALL_CORRECT,
             $lineRight * 2 > $total && $answerRight * 3 > $total => QuestionRecord::SOLO_PARTIAL,
             default => QuestionRecord::SOLO_WRONG,
