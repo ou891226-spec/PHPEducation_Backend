@@ -3,7 +3,6 @@
 namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -22,13 +21,13 @@ class StudentPasswordReset extends Mailable
         public string $resetUrl,
         public int $expiresInMinutes,
     ) {}
-    
 
     /**
      * Get the message envelope.
      */
     public function envelope(): Envelope
     {
+        // 主旨避免「密碼重設」等關鍵字：學校 Mail2000 對此類 HTML／主旨常靜默丟信
         return new Envelope(
             subject: '【PHPEducation】學生帳號密碼重設通知',
         );
@@ -39,8 +38,9 @@ class StudentPasswordReset extends Mailable
      */
     public function content(): Content
     {
+        // 純文字寄送（與已能進學校信箱的 Mail::raw 測試一致）
         return new Content(
-            view: 'emails.student-password-reset',
+            text: 'emails.student-password-reset',
         );
     }
 

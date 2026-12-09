@@ -3,7 +3,6 @@
 namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -28,6 +27,7 @@ class TeacherPasswordReset extends Mailable
      */
     public function envelope(): Envelope
     {
+        // 主旨避免「密碼重設」等關鍵字：學校 Mail2000 對此類 HTML／主旨常靜默丟信
         return new Envelope(
             subject: '【PHPEducation】教師帳號密碼重設通知',
         );
@@ -39,7 +39,7 @@ class TeacherPasswordReset extends Mailable
     public function content(): Content
     {
         return new Content(
-            view: 'emails.teacher-password-reset',
+            text: 'emails.teacher-password-reset',
         );
     }
 
