@@ -18,7 +18,7 @@ class TeacherPasswordReset extends Mailable
     public function __construct(
         public string $teacherName,
         public string $teacherAccount,
-        public string $resetUrl,
+        public string $otp,
         public int $expiresInMinutes,
     ) {}
 
@@ -27,7 +27,6 @@ class TeacherPasswordReset extends Mailable
      */
     public function envelope(): Envelope
     {
-        // 主旨避免「密碼重設」等關鍵字：學校 Mail2000 對此類 HTML／主旨常靜默丟信
         return new Envelope(
             subject: '【PHPEducation】教師帳號密碼重設通知',
         );

@@ -240,8 +240,7 @@ class AuthApiTest extends TestCase
             ->assertForbidden();
     }
     
-    // 
-    public function test_student_forgot_password_sends_link_and_keeps_old_password(): void
+    public function test_student_forgot_password_sends_otp_and_keeps_old_password(): void
     {
         Mail::fake();
 
@@ -250,13 +249,14 @@ class AuthApiTest extends TestCase
         ]);
 
         $response->assertOk()
-            ->assertJsonPath('message', '已寄送重設密碼連結至學生信箱');
+            ->assertJsonPath('message', '已寄送重設驗證碼至學生信箱');
 
         Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) {
             return $mail->studentAccount === '1411131000'
-                && str_starts_with($mail->resetUrl, 'http://localhost:9000/reset-password?type=student&token=')
+                && preg_match('/^\d{6}$/', $mail->otp) === 1
                 && $mail->expiresInMinutes === 15
-                && str_contains($mail->render(), 'href="'.e($mail->resetUrl).'"');
+                && str_contains($mail->render(), '驗證碼：'.$mail->otp)
+                && ! str_contains($mail->render(), 'http');
         });
 
         $this->postJson('/api/v1/auth/login', [
@@ -265,7 +265,7 @@ class AuthApiTest extends TestCase
         ])->assertOk();
     }
 
-    public function test_student_with_custom_email_can_reset_password_with_link(): void
+    public function test_student_with_custom_email_can_reset_password_with_otp(): void
     {
         Mail::fake();
 
@@ -280,16 +280,17 @@ class AuthApiTest extends TestCase
             'student_no' => 'custom.student@gmail.com',
         ])->assertOk();
 
-        $token = null;
-        Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) use (&$token) {
-            $token = $this->tokenFromUrl($mail->resetUrl);
+        $otp = null;
+        Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) use (&$otp) {
+            $otp = $mail->otp;
 
             return $mail->hasTo('custom.student@gmail.com') && $mail->studentAccount === '0123456789';
         });
 
         $this->postJson('/api/v1/auth/reset-password', [
             'type' => 'student',
-            'token' => $token,
+            'account' => '0123456789',
+            'otp' => $otp,
             'new_password' => 'MyNewPassword1',
             'new_password_confirmation' => 'MyNewPassword1',
         ])
@@ -311,18 +312,19 @@ class AuthApiTest extends TestCase
             'password' => 'unknown-initial-password',
         ])->assertUnauthorized();
 
-        // 同一個連結不能再用
+        // 同一個驗證碼不能再用
         $this->postJson('/api/v1/auth/reset-password', [
             'type' => 'student',
-            'token' => $token,
+            'account' => '0123456789',
+            'otp' => $otp,
             'new_password' => 'AnotherPassword1',
             'new_password_confirmation' => 'AnotherPassword1',
         ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['token']);
+            ->assertJsonValidationErrors(['otp']);
     }
 
-    public function test_reset_link_expires_after_15_minutes(): void
+    public function test_reset_otp_expires_after_15_minutes(): void
     {
         Mail::fake();
 
@@ -330,9 +332,9 @@ class AuthApiTest extends TestCase
             'student_no' => '1411131000',
         ])->assertOk();
 
-        $token = null;
-        Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) use (&$token) {
-            $token = $this->tokenFromUrl($mail->resetUrl);
+        $otp = null;
+        Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) use (&$otp) {
+            $otp = $mail->otp;
 
             return true;
         });
@@ -341,44 +343,46 @@ class AuthApiTest extends TestCase
 
         $this->postJson('/api/v1/auth/reset-password', [
             'type' => 'student',
-            'token' => $token,
+            'account' => '1411131000',
+            'otp' => $otp,
             'new_password' => 'MyNewPassword1',
             'new_password_confirmation' => 'MyNewPassword1',
         ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['token']);
+            ->assertJsonValidationErrors(['otp']);
     }
 
-    public function test_new_forgot_request_invalidates_previous_link(): void
+    public function test_new_forgot_request_invalidates_previous_otp(): void
     {
         Mail::fake();
 
-        $tokens = [];
+        $otps = [];
         foreach ([1, 2] as $_) {
             $this->postJson('/api/v1/auth/student/forgot-password', [
                 'student_no' => '1411131000',
             ])->assertOk();
         }
 
-        Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) use (&$tokens) {
-            $tokens[] = $this->tokenFromUrl($mail->resetUrl);
+        Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) use (&$otps) {
+            $otps[] = $mail->otp;
 
             return true;
         });
 
         $payload = [
             'type' => 'student',
+            'account' => '1411131000',
             'new_password' => 'MyNewPassword1',
             'new_password_confirmation' => 'MyNewPassword1',
         ];
 
-        $this->postJson('/api/v1/auth/reset-password', $payload + ['token' => $tokens[0]])
+        $this->postJson('/api/v1/auth/reset-password', $payload + ['otp' => $otps[0]])
             ->assertStatus(422);
-        $this->postJson('/api/v1/auth/reset-password', $payload + ['token' => $tokens[1]])
+        $this->postJson('/api/v1/auth/reset-password', $payload + ['otp' => $otps[1]])
             ->assertOk();
     }
 
-    public function test_student_token_cannot_reset_teacher_password(): void
+    public function test_student_otp_cannot_reset_teacher_password(): void
     {
         Mail::fake();
 
@@ -386,16 +390,17 @@ class AuthApiTest extends TestCase
             'student_no' => '1411131000',
         ])->assertOk();
 
-        $token = null;
-        Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) use (&$token) {
-            $token = $this->tokenFromUrl($mail->resetUrl);
+        $otp = null;
+        Mail::assertSent(StudentPasswordReset::class, function (StudentPasswordReset $mail) use (&$otp) {
+            $otp = $mail->otp;
 
             return true;
         });
 
         $this->postJson('/api/v1/auth/reset-password', [
             'type' => 'teacher',
-            'token' => $token,
+            'account' => 'teacher@school.edu.tw',
+            'otp' => $otp,
             'new_password' => 'MyNewPassword1',
             'new_password_confirmation' => 'MyNewPassword1',
         ])->assertStatus(422);
@@ -424,7 +429,7 @@ class AuthApiTest extends TestCase
             ->assertJsonValidationErrors(['student_no']);
     }
 
-    public function test_teacher_forgot_password_sends_link_and_can_reset(): void
+    public function test_teacher_forgot_password_sends_otp_and_can_reset(): void
     {
         Mail::fake();
 
@@ -433,21 +438,22 @@ class AuthApiTest extends TestCase
         ]);
 
         $response->assertOk()
-            ->assertJsonPath('message', '已寄送重設密碼連結至教師信箱');
+            ->assertJsonPath('message', '已寄送重設驗證碼至教師信箱');
 
-        $token = null;
-        Mail::assertSent(\App\Mail\TeacherPasswordReset::class, function ($mail) use (&$token) {
-            $token = $this->tokenFromUrl($mail->resetUrl);
+        $otp = null;
+        Mail::assertSent(\App\Mail\TeacherPasswordReset::class, function ($mail) use (&$otp) {
+            $otp = $mail->otp;
 
             return $mail->teacherAccount === 'teacher@school.edu.tw'
-                && str_contains($mail->resetUrl, 'type=teacher');
+                && preg_match('/^\d{6}$/', $mail->otp) === 1;
         });
 
         $this->loginToken('teacher@school.edu.tw');
 
         $this->postJson('/api/v1/auth/reset-password', [
             'type' => 'teacher',
-            'token' => $token,
+            'account' => 'teacher@school.edu.tw',
+            'otp' => $otp,
             'new_password' => 'TeacherNew123',
             'new_password_confirmation' => 'TeacherNew123',
         ])->assertOk();
@@ -456,13 +462,6 @@ class AuthApiTest extends TestCase
             'account' => 'teacher@school.edu.tw',
             'password' => 'TeacherNew123',
         ])->assertOk();
-    }
-
-    private function tokenFromUrl(string $url): string
-    {
-        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-
-        return (string) $query['token'];
     }
 
     public function test_teacher_forgot_password_with_invalid_account(): void

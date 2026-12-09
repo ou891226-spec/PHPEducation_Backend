@@ -4,7 +4,6 @@ namespace App\Services;
 use App\Mail\StudentPasswordReset;
 use App\Mail\TeacherPasswordReset;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use App\Exceptions\StudentLoginClosedException;
 use App\Exceptions\UnauthorizedLoginException;
@@ -27,7 +26,13 @@ class AuthService
 
     public const RESET_TYPE_TEACHER = 'teacher';
 
-    public const RESET_LINK_MINUTES = 15;
+    /** 重設驗證碼有效分鐘數 */
+    public const RESET_OTP_MINUTES = 15;
+
+    /** @deprecated 請改用 RESET_OTP_MINUTES */
+    public const RESET_LINK_MINUTES = self::RESET_OTP_MINUTES;
+
+    public const RESET_OTP_LENGTH = 6;
 
     public function __construct(
         private readonly UserFormatterService $userFormatter,
@@ -112,7 +117,7 @@ class AuthService
     }
 
     /**
-     * 學生忘記密碼：寄重設密碼連結到學生綁定的信箱，密碼要等學生點連結設定後才會變更
+     * 學生忘記密碼：寄一次性驗證碼到學生綁定信箱（信內不附前端連結，避免學校擋 vercel）
      *
      * @param string $studentNo 學生學號或信箱
      * @return void
@@ -120,15 +125,7 @@ class AuthService
      */
     public function studentForgotPassword(string $studentNo): void
     {
-        $studentNo = trim($studentNo);
-        $normalized = $this->normalizedStudentNo($studentNo);
-
-        $student = Student::query()
-            ->where('student_no', $normalized)
-            ->orWhere('student_no', $studentNo)
-            ->orWhere('email', $studentNo)
-            ->orWhere('email', Student::emailFromStudentNo($normalized))
-            ->first();
+        $student = $this->findStudentByAccountInput($studentNo);
 
         if ($student === null) {
             throw ValidationException::withMessages([
@@ -139,13 +136,13 @@ class AuthService
         Mail::to($student->email)->send(new StudentPasswordReset(
             studentName: $student->name,
             studentAccount: $student->student_no,
-            resetUrl: $this->createResetUrl(self::RESET_TYPE_STUDENT, $student->id),
-            expiresInMinutes: self::RESET_LINK_MINUTES,
+            otp: $this->createResetOtp(self::RESET_TYPE_STUDENT, $student->id),
+            expiresInMinutes: self::RESET_OTP_MINUTES,
         ));
     }
 
     /**
-     * 教師忘記密碼：寄重設密碼連結到教師信箱，密碼要等教師點連結設定後才會變更
+     * 教師忘記密碼：寄一次性驗證碼到教師信箱
      *
      * @param string $teacherAccount 教師登入帳號
      * @return void
@@ -166,41 +163,48 @@ class AuthService
         Mail::to($teacher->email)->send(new TeacherPasswordReset(
             teacherName: $teacher->name,
             teacherAccount: $teacher->account,
-            resetUrl: $this->createResetUrl(self::RESET_TYPE_TEACHER, $teacher->id),
-            expiresInMinutes: self::RESET_LINK_MINUTES,
+            otp: $this->createResetOtp(self::RESET_TYPE_TEACHER, $teacher->id),
+            expiresInMinutes: self::RESET_OTP_MINUTES,
         ));
     }
 
     /**
-     * 以重設連結的 token 設定新密碼
+     * 以信中驗證碼設定新密碼
      *
-     * 連結只能用一次；成功後登出該帳號所有裝置，舊密碼失效。
+     * 驗證碼只能用一次；成功後登出該帳號所有裝置，舊密碼失效。
      *
      * @param string $type student 或 teacher
-     * @param string $token 信中連結帶的原始 token
+     * @param string $account 學號／學生信箱或教師帳號
+     * @param string $otp 信中 6 碼驗證碼
      * @param string $newPassword 新密碼
      * @return void
-     * @throws ValidationException 當連結無效或已過期時拋出
+     * @throws ValidationException 當驗證碼無效或已過期時拋出
      */
-    public function resetPasswordWithToken(string $type, string $token, string $newPassword): void
+    public function resetPasswordWithOtp(string $type, string $account, string $otp, string $newPassword): void
     {
-        DB::transaction(function () use ($type, $token, $newPassword) {
-            $link = DB::table('password_reset_links')
-                ->where('user_type', $type)
-                ->where('token_hash', hash('sha256', $token))
-                ->lockForUpdate()
-                ->first();
+        $otp = preg_replace('/\s+/', '', $otp) ?? '';
 
-            $user = null;
-            if ($link !== null && now()->lessThanOrEqualTo($link->expires_at)) {
-                $user = $type === self::RESET_TYPE_STUDENT
-                    ? Student::query()->find($link->user_id)
-                    : Teacher::query()->find($link->user_id);
-            }
+        DB::transaction(function () use ($type, $account, $otp, $newPassword) {
+            $user = $type === self::RESET_TYPE_STUDENT
+                ? $this->findStudentByAccountInput($account)
+                : Teacher::query()->where('account', trim($account))->first();
 
             if ($user === null) {
                 throw ValidationException::withMessages([
-                    'token' => ['重設連結無效或已過期，請重新申請忘記密碼'],
+                    'otp' => ['驗證碼無效或已過期，請重新申請忘記密碼'],
+                ]);
+            }
+
+            $link = DB::table('password_reset_links')
+                ->where('user_type', $type)
+                ->where('user_id', $user->id)
+                ->where('token_hash', hash('sha256', $otp))
+                ->lockForUpdate()
+                ->first();
+
+            if ($link === null || now()->greaterThan($link->expires_at)) {
+                throw ValidationException::withMessages([
+                    'otp' => ['驗證碼無效或已過期，請重新申請忘記密碼'],
                 ]);
             }
 
@@ -215,13 +219,13 @@ class AuthService
     }
 
     /**
-     * 產生一次性重設連結；同一帳號舊的連結會一併作廢
+     * 產生一次性 6 碼驗證碼；同一帳號舊驗證碼一併作廢。只存 SHA-256。
      */
-    private function createResetUrl(string $type, int $userId): string
+    private function createResetOtp(string $type, int $userId): string
     {
-        $token = Str::random(64);
+        $otp = str_pad((string) random_int(0, 10 ** self::RESET_OTP_LENGTH - 1), self::RESET_OTP_LENGTH, '0', STR_PAD_LEFT);
 
-        DB::transaction(function () use ($type, $userId, $token) {
+        DB::transaction(function () use ($type, $userId, $otp) {
             DB::table('password_reset_links')
                 ->where('user_type', $type)
                 ->where('user_id', $userId)
@@ -230,14 +234,26 @@ class AuthService
             DB::table('password_reset_links')->insert([
                 'user_type' => $type,
                 'user_id' => $userId,
-                'token_hash' => hash('sha256', $token),
-                'expires_at' => now()->addMinutes(self::RESET_LINK_MINUTES),
+                'token_hash' => hash('sha256', $otp),
+                'expires_at' => now()->addMinutes(self::RESET_OTP_MINUTES),
                 'created_at' => now(),
             ]);
         });
 
-        return rtrim((string) config('app.frontend_url'), '/')
-            .'/reset-password?'.http_build_query(['type' => $type, 'token' => $token]);
+        return $otp;
+    }
+
+    private function findStudentByAccountInput(string $studentNo): ?Student
+    {
+        $studentNo = trim($studentNo);
+        $normalized = $this->normalizedStudentNo($studentNo);
+
+        return Student::query()
+            ->where('student_no', $normalized)
+            ->orWhere('student_no', $studentNo)
+            ->orWhere('email', $studentNo)
+            ->orWhere('email', Student::emailFromStudentNo($normalized))
+            ->first();
     }
 
     /**

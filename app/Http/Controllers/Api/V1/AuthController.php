@@ -73,8 +73,8 @@ class AuthController extends Controller
 
     /**
      * 學生忘記密碼
-     * 
-     * 寄送重設密碼連結至學生綁定的信箱；在學生完成重設前，原密碼仍可使用。
+     *
+     * 寄送一次性驗證碼至學生綁定信箱；在學生完成重設前，原密碼仍可使用。
      *
      * @param StudentForgotPasswordRequest $request
      * @return JsonResponse
@@ -86,14 +86,14 @@ class AuthController extends Controller
         );
 
         return response()->json([
-            'message' => '已寄送重設密碼連結至學生信箱',
+            'message' => '已寄送重設驗證碼至學生信箱',
         ]);
     }
 
     /**
      * 教師忘記密碼
-     * 
-     * 寄送重設密碼連結至教師登記信箱；在教師完成重設前，原密碼仍可使用。
+     *
+     * 寄送一次性驗證碼至教師登記信箱；在教師完成重設前，原密碼仍可使用。
      *
      * @param TeacherForgotPasswordRequest $request
      * @return JsonResponse
@@ -105,21 +105,22 @@ class AuthController extends Controller
         );
 
         return response()->json([
-            'message' => '已寄送重設密碼連結至教師信箱',
+            'message' => '已寄送重設驗證碼至教師信箱',
         ]);
     }
 
     /**
-     * 以忘記密碼信中的連結設定新密碼
+     * 以忘記密碼信中的驗證碼設定新密碼
      *
      * @param ResetPasswordRequest $request
      * @return JsonResponse
      */
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
-        $this->authService->resetPasswordWithToken(
+        $this->authService->resetPasswordWithOtp(
             $request->string('type')->toString(),
-            $request->string('token')->toString(),
+            $request->string('account')->toString(),
+            $request->string('otp')->toString(),
             $request->string('new_password')->toString(),
         );
 

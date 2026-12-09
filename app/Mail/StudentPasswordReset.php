@@ -18,7 +18,7 @@ class StudentPasswordReset extends Mailable
     public function __construct(
         public string $studentName,
         public string $studentAccount,
-        public string $resetUrl,
+        public string $otp,
         public int $expiresInMinutes,
     ) {}
 
@@ -27,7 +27,6 @@ class StudentPasswordReset extends Mailable
      */
     public function envelope(): Envelope
     {
-        // 主旨避免「密碼重設」等關鍵字：學校 Mail2000 對此類 HTML／主旨常靜默丟信
         return new Envelope(
             subject: '【PHPEducation】學生帳號密碼重設通知',
         );
@@ -38,7 +37,7 @@ class StudentPasswordReset extends Mailable
      */
     public function content(): Content
     {
-        // 純文字寄送（與已能進學校信箱的 Mail::raw 測試一致）
+        // 純文字、不附網址：避免學校 Mail2000 擋 vercel 連結
         return new Content(
             text: 'emails.student-password-reset',
         );
