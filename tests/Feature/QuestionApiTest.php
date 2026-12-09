@@ -119,7 +119,10 @@ class QuestionApiTest extends TestCase
             ->assertJsonPath('system_status', QuestionRecord::STATUS_WRONG)
             ->assertJsonPath('review.my_answer', 'B')
             ->assertJsonPath('review.correct_answer', 'A')
-            ->assertJsonPath('review.explanation', '變數用來存放資料');
+            ->assertJsonPath('review.explanation', '變數用來存放資料')
+            ->assertJsonPath('review.options.0.title', 'A')
+            ->assertJsonPath('review.options.0.description', '變數用來存放資料')
+            ->assertJsonPath('review.options.0.is_answer', true);
 
         $this->withToken($this->studentToken())
             ->postJson("/api/v1/student/questions/{$question->id}/submit", [

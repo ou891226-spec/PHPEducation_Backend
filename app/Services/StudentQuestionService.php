@@ -89,7 +89,13 @@ class StudentQuestionService
      * 作答後的檢討：我的答案、正確答案與說明。
      * 實作題要老師批改完才給參考答案。
      *
-     * @return array{my_answer: string|null, correct_answer: string|null, subs: list<array<string, mixed>>, explanation: string|null}
+     * @return array{
+     *     my_answer: string|null,
+     *     correct_answer: string|null,
+     *     subs: list<array<string, mixed>>,
+     *     explanation: string|null,
+     *     options: list<array{id: int, title: string, description: string|null, is_answer: bool}>
+     * }
      */
     public function review(Question $question, QuestionRecord $record): array
     {
@@ -101,7 +107,17 @@ class StudentQuestionService
                 'my_answer' => $chosen?->title,
                 'correct_answer' => $answers->pluck('title')->implode('、') ?: null,
                 'subs' => [],
+                // 正解選項說明；各選項說明另放 options，供前端逐條顯示
                 'explanation' => $answers->first()?->description,
+                'options' => $question->options
+                    ->map(fn (QuestionOption $option) => [
+                        'id' => $option->id,
+                        'title' => $option->title,
+                        'description' => $option->description,
+                        'is_answer' => (bool) $option->is_answer,
+                    ])
+                    ->values()
+                    ->all(),
             ];
         }
 
@@ -113,6 +129,7 @@ class StudentQuestionService
                 'correct_answer' => $graded ? $question->reference_answer : null,
                 'subs' => [],
                 'explanation' => null,
+                'options' => [],
             ];
         }
 
@@ -132,6 +149,7 @@ class StudentQuestionService
                 ->values()
                 ->all(),
             'explanation' => $question->subAnswers->first()?->description,
+            'options' => [],
         ];
     }
 
