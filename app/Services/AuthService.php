@@ -136,10 +136,13 @@ class AuthService
             ]);
         }
 
+        // TEMP: 先走 createResetUrl 產生 token，但信內改放公開網址，確認學校是否只擋 vercel、而非 API／Mailable 寄信路徑
+        $this->createResetUrl(self::RESET_TYPE_STUDENT, $student->id);
+
         Mail::to($student->email)->send(new StudentPasswordReset(
             studentName: $student->name,
             studentAccount: $student->student_no,
-            resetUrl: $this->createResetUrl(self::RESET_TYPE_STUDENT, $student->id),
+            resetUrl: 'https://www.youtube.com/',
             expiresInMinutes: self::RESET_LINK_MINUTES,
         ));
     }
