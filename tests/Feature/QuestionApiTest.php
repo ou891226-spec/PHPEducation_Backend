@@ -31,6 +31,7 @@ class QuestionApiTest extends TestCase
 
         $response->assertOk()
             ->assertJsonCount(3, 'questions')
+            ->assertJsonMissingPath('questions.0.bloom_id')
             ->assertJsonMissingPath('questions.0.options.0.is_answer')
             ->assertJsonMissing(['answer', 'solo']);
 
@@ -39,6 +40,7 @@ class QuestionApiTest extends TestCase
 
         $show->assertOk()
             ->assertJsonPath('question.type', Question::TYPE_CHOICE)
+            ->assertJsonMissingPath('question.bloom_id')
             ->assertJsonMissingPath('question.options.0.is_answer')
             ->assertJsonMissingPath('question.options.0.description')
             ->assertJsonPath('question.examples', [])
@@ -419,6 +421,8 @@ class QuestionApiTest extends TestCase
             ->assertJsonPath('records.0.question_id', $question->id)
             ->assertJsonPath('records.0.question_title', $question->title)
             ->assertJsonPath('records.0.system_status', QuestionRecord::STATUS_CORRECT)
+            ->assertJsonMissingPath('records.0.bloom_id')
+            ->assertJsonMissingPath('records.0.question_bloom_id')
             ->assertJsonMissingPath('records.0.expected_output')
             ->assertJsonMissingPath('records.0.reference_answer');
 

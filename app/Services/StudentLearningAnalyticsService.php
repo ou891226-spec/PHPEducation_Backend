@@ -2,15 +2,14 @@
 
 namespace App\Services;
 
-use App\Models\Bloom;
 use App\Models\QuestionRecord;
 use App\Models\Student;
 use Illuminate\Support\Collection;
 
 /**
- * 學生學習分析儀表板：Bloom 能力雷達、知識卡進度、題目練習狀況（只用學生自己的作答資料）。
+ * 學生學習分析：知識卡進度與題目練習狀況（只用學生自己的作答資料）。
  *
- * 雷達與題目練習只算正式題目：即學即測可重答，會讓答對率失真。
+ * 題目練習只算正式題：即學即測可重答，會讓答對率失真。
  */
 class StudentLearningAnalyticsService
 {
@@ -32,7 +31,6 @@ class StudentLearningAnalyticsService
 
         return [
             'progress_percent' => $percent,
-            'bloom_radar' => $this->bloomRadar($questions),
             'activities' => [
                 'knowledge_cards' => ['done' => $progress['completed'], 'total' => $progress['total']],
                 'practice' => [
@@ -59,28 +57,6 @@ class StudentLearningAnalyticsService
                     ->all(),
             ],
         ];
-    }
-
-    /**
-     * Bloom 四層級答對率（待批改不計）。
-     *
-     * @param  Collection<int, array<string, mixed>>  $questions
-     * @return list<array<string, mixed>>
-     */
-    private function bloomRadar(Collection $questions): array
-    {
-        return collect(Bloom::LEVELS)->map(function (string $title, int $level) use ($questions) {
-            $stats = $this->practiceStats($questions->filter(fn (array $question) => Bloom::levelOf($question['bloom_id']) === $level));
-
-            return [
-                'level' => $level,
-                'title' => $title,
-                'question_count' => $stats['total'],
-                'answered_count' => $stats['graded'],
-                'correct_count' => $stats['correct'],
-                'rate' => $stats['rate'],
-            ];
-        })->values()->all();
     }
 
     /**

@@ -81,6 +81,8 @@ class StudentQuestionService
 
         return [
             ...$this->formatQuestionForStudent($question),
+            // 只給題目練習判斷小試身手用，回給學生前會拿掉
+            'bloom_id' => $question->bloom_id,
             'practice' => $practice,
         ];
     }
@@ -594,7 +596,6 @@ class StudentQuestionService
             'title' => $question->title,
             'type' => $question->type,
             'question_content' => $question->question_content,
-            'bloom_id' => $question->bloom_id,
             'description' => $question->description,
             'knowledge_card_ids' => $question->knowledgeCards->pluck('id')->values()->all(),
             'examples' => $this->examplesForStudent($question),
@@ -685,8 +686,6 @@ class StudentQuestionService
             'course_id' => $record->question?->course_id,
             'result' => $this->formatStoredResult($record->result),
             'solo' => $record->solo,
-            'bloom_id' => $record->bloom_id,
-            'question_bloom_id' => $record->question?->bloom_id,
             'system_status' => $record->system_status,
             // 非實作題：系統已批改，學生端不顯示待審（回 null 讓前端顯示 —）
             'teacher_status' => $needsTeacherReview ? $record->teacher_status : null,

@@ -55,6 +55,7 @@ class StudentPracticeService
             // 題目掛到尚未發布的知識卡，學生還學不到，先不列出
             if ($practice !== null) {
                 $item = [...$question, ...$practice];
+                unset($item['bloom_id']);
 
                 if ($this->matches($item, $filters)) {
                     $items[] = $item;
@@ -134,6 +135,8 @@ class StudentPracticeService
         if ($practice === null) {
             throw new ModelNotFoundException();
         }
+
+        unset($question['bloom_id']);
 
         return [...$question, ...$practice];
     }

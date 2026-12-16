@@ -34,6 +34,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertJsonPath('completed', false)
             ->assertJsonPath('question_count', 2)
             ->assertJsonPath('questions.0.id', $choice->id)
+            ->assertJsonMissingPath('questions.0.bloom_id')
             ->assertJsonPath('questions.0.answered', false)
             ->assertJsonPath('questions.0.knowledge_cards.0.title', 'if')
             ->assertJsonPath('questions.0.knowledge_cards.0.content', 'if 條件判斷')
@@ -240,7 +241,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->getJson("/api/v1/student/courses/{$courseId}/learning-analytics")
             ->assertOk()
             ->assertJsonPath('analytics.progress_percent', 0)
-            ->assertJsonPath('analytics.bloom_radar.0.rate', null);
+            ->assertJsonMissingPath('analytics.bloom_radar');
 
         $this->withToken($token)
             ->postJson("{$base}/{$cardId}/quiz/questions/{$remember->id}", ['option_id' => $this->correctOption($remember)])
@@ -262,14 +263,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('analytics.progress_percent', 100)
             ->assertJsonMissingPath('analytics.personal')
-            ->assertJsonMissingPath('analytics.bloom_radar.0.class_average')
-            ->assertJsonPath('analytics.bloom_radar.0.title', '記憶瞭解')
-            ->assertJsonCount(4, 'analytics.bloom_radar')
-            // 即學即測不算進雷達：記憶題只在即學即測答過
-            ->assertJsonPath('analytics.bloom_radar.0.rate', null)
-            ->assertJsonPath('analytics.bloom_radar.2.rate', 100)
-            ->assertJsonPath('analytics.bloom_radar.2.answered_count', 1)
-            ->assertJsonPath('analytics.bloom_radar.3.rate', null)
+            ->assertJsonMissingPath('analytics.bloom_radar')
             ->assertJsonPath('analytics.activities.knowledge_cards.done', 2)
             ->assertJsonPath('analytics.activities.practice.total', 2)
             ->assertJsonPath('analytics.activities.practice.answered', 1)
