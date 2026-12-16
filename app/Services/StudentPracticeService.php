@@ -39,33 +39,39 @@ class StudentPracticeService
      * status：未作答 unanswered、答對 correct、答錯 wrong（含尚未批改的實作題）。省略或 all 不過濾。
      *
      * @param  array{knowledge_card_id?: int|null, type?: string|null, keyword?: string|null, scope?: string|null, chapter_id?: int|null, unit_id?: int|null, status?: string|null, page?: int|null, per_page?: int|null}  $filters
-     * @return array{questions: list<array<string, mixed>>, chapters: list<array<string, mixed>>, meta?: array<string, int>}
+     * @return array{questions: list<array<string, mixed>>, chapters: list<array<string, mixed>>, continue: array<string, mixed>|null, meta?: array<string, int>}
      */
     public function list(Student $student, int $courseId, array $filters = []): array
     {
-        $questions = $this->questionService->listForStudent($student, $courseId, $filters);
+        $catalogQuestions = $this->questionService->listForStudent($student, $courseId, []);
+        $questions = $this->sameQuestionQuery($filters)
+            ? $catalogQuestions
+            : $this->questionService->listForStudent($student, $courseId, $filters);
         $structure = $this->structure($student, Course::query()->findOrFail($courseId));
 
+        $catalog = [];
         $items = [];
-        foreach ($questions as $question) {
-            if ($this->isCardQuiz($question)) {
+        foreach ($catalogQuestions as $question) {
+            $item = $this->practiceItem($question, $structure);
+            if ($item === null) {
                 continue;
             }
 
-            $practice = $this->classify($question['knowledge_cards'], $structure);
+            $catalog[] = $item;
+        }
 
-            // 題目掛到尚未發布的知識卡，學生還學不到，先不列出
-            if ($practice !== null) {
-                $item = [...$question, ...$practice];
-                unset($item['bloom_id']);
-
-                if ($this->matches($item, $filters)) {
-                    $items[] = $item;
-                }
+        foreach ($questions as $question) {
+            $item = $this->practiceItem($question, $structure);
+            if ($item !== null && $this->matches($item, $filters)) {
+                $items[] = $item;
             }
         }
 
-        $result = ['questions' => $items, 'chapters' => $structure['tree']];
+        $result = [
+            'questions' => $items,
+            'chapters' => $structure['tree'],
+            'continue' => $this->continueTarget($catalog),
+        ];
 
         $perPage = $filters['per_page'] ?? null;
         if ($perPage === null) {
@@ -85,6 +91,97 @@ class StudentPracticeService
         ];
 
         return $result;
+    }
+
+    /**
+     * 題目、題型、關鍵字以外的篩選都在分類後處理，目錄可以沿用同一次查詢。
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    private function sameQuestionQuery(array $filters): bool
+    {
+        foreach (['knowledge_card_id', 'type', 'keyword'] as $key) {
+            if (($filters[$key] ?? null) !== null && $filters[$key] !== '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $question
+     * @param  array{card_units: array<int, list<int>>, unit_chapter: array<int, int>, completed: array<int, bool>, tree: list<array<string, mixed>>}  $structure
+     * @return array<string, mixed>|null
+     */
+    private function practiceItem(array $question, array $structure): ?array
+    {
+        if ($this->isCardQuiz($question)) {
+            return null;
+        }
+
+        $practice = $this->classify($question['knowledge_cards'], $structure);
+        if ($practice === null) {
+            return null;
+        }
+
+        $item = [...$question, ...$practice];
+        unset($item['bloom_id']);
+
+        return $item;
+    }
+
+    /**
+     * 上次作答的下一題未作答；還沒開始則是第一題可作答的題。都做完則沒有。
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return array{question_id: int, title: string, scope: string}|null
+     */
+    private function continueTarget(array $items): ?array
+    {
+        $last = null;
+        foreach ($items as $item) {
+            $answeredAt = $item['practice']['answered_at'] ?? null;
+            if (! is_string($answeredAt)) {
+                continue;
+            }
+
+            if ($last === null || $answeredAt > ($last['practice']['answered_at'] ?? '')) {
+                $last = $item;
+            }
+        }
+
+        $candidates = array_values(array_filter(
+            $items,
+            fn (array $item) => $item['practice'] === null && ! $item['locked'],
+        ));
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        if ($last !== null) {
+            foreach ($candidates as $item) {
+                if ($item['id'] > $last['id']) {
+                    return $this->continuePayload($item);
+                }
+            }
+        }
+
+        return $this->continuePayload($candidates[0]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @return array{question_id: int, title: string, scope: string}
+     */
+    private function continuePayload(array $item): array
+    {
+        return [
+            'question_id' => $item['id'],
+            'title' => $item['title'],
+            'scope' => $item['scope'],
+        ];
     }
 
     /**

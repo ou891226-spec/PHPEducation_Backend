@@ -161,6 +161,27 @@ class QuestionApiTest extends TestCase
         $this->assertFalse($unansweredIds->contains($question->id));
     }
 
+    public function test_continue_points_to_the_next_unanswered_practice_question(): void
+    {
+        $course = $this->yingCourse();
+        $first = $this->makeChoiceQuestion($course);
+        $second = $this->makeChoiceQuestion($course);
+        $wrong = $first->options()->where('is_answer', false)->firstOrFail();
+
+        $this->withToken($this->studentToken())
+            ->postJson("/api/v1/student/questions/{$first->id}/submit", [
+                'option_id' => $wrong->id,
+            ])
+            ->assertOk();
+
+        $this->withToken($this->studentToken())
+            ->getJson("/api/v1/student/courses/{$course->id}/questions?status=wrong")
+            ->assertOk()
+            ->assertJsonPath('continue.question_id', $second->id)
+            ->assertJsonPath('continue.title', $second->title)
+            ->assertJsonPath('questions.0.id', $first->id);
+    }
+
     public function test_fill_accepts_fullwidth_punctuation_as_halfwidth(): void
     {
         $question = $this->makeQuestion($this->yingCourse(), Question::TYPE_FILL, 'PHP結束');
