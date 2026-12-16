@@ -294,6 +294,10 @@ class StudentPracticeService
         $unitSets = [];
         $chapterSets = [];
         foreach ($cards as $card) {
+            if (isset($structure['closed_cards'][$card['id']])) {
+                return null;
+            }
+
             $unitIds = $structure['card_units'][$card['id']] ?? [];
             if ($unitIds === []) {
                 return null;
@@ -332,10 +336,22 @@ class StudentPracticeService
     /**
      * 已發布單元的章節／單元／知識卡結構，給範圍判斷與前端下拉選單使用。
      *
-     * @return array{tree: list<array<string, mixed>>, card_units: array<int, list<int>>, unit_chapter: array<int, int>, completed: array<int, bool>}
+     * @return array{tree: list<array<string, mixed>>, card_units: array<int, list<int>>, unit_chapter: array<int, int>, completed: array<int, bool>, closed_cards: array<int, true>}
      */
     private function structure(Student $student, Course $course): array
     {
+        $closedCards = array_fill_keys(
+            KnowledgeCard::query()
+                ->where('course_id', $course->id)
+                ->where(function ($query) {
+                    $closed = fn ($units) => $units->where('status', '!=', 'published');
+                    $query->whereHas('unit', $closed)->orWhereHas('units', $closed);
+                })
+                ->pluck('id')
+                ->all(),
+            true,
+        );
+
         $course->load([
             'chapters.units' => fn ($query) => $query->where('status', 'published')->orderBy('sort_order'),
             'chapters.units.knowledgeCards' => fn ($query) => $query->orderBy('sort_order'),
@@ -383,6 +399,7 @@ class StudentPracticeService
             'card_units' => $cardUnits,
             'unit_chapter' => $unitChapter,
             'completed' => $completed,
+            'closed_cards' => $closedCards,
         ];
     }
 }

@@ -45,6 +45,16 @@ class StudentPracticeScopeApiTest extends TestCase
         $this->assertFalse($questions[$noCard->id]['locked']);
         $this->assertArrayNotHasKey($cardQuiz->id, $questions->all());
 
+        $mixed = $this->createChoice($seed['course'], [$seed['if'], $seed['draft']], '跨草稿');
+        $visible = collect($this->withToken($this->loginToken('s1411131000'))
+            ->getJson("/api/v1/student/courses/{$seed['course']}/questions")
+            ->assertOk()
+            ->json('questions'))->pluck('id');
+        $this->assertFalse($visible->contains($mixed->id));
+        $this->withToken($this->loginToken('s1411131000'))
+            ->getJson("/api/v1/student/questions/{$mixed->id}")
+            ->assertNotFound();
+
         $this->withToken($this->loginToken('s1411131000'))
             ->getJson("/api/v1/student/questions/{$cardQuiz->id}")
             ->assertNotFound();

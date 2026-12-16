@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -78,6 +79,19 @@ class Question extends Model
     {
         return $this->belongsToMany(KnowledgeCard::class, 'question_knowledge_cards')
             ->withTimestamps();
+    }
+
+    /**
+     * 知識卡只要掛到未發布單元，這題就不給學生看。
+     */
+    public function scopeOpenToStudents(Builder $query): Builder
+    {
+        return $query->whereDoesntHave('knowledgeCards', function (Builder $cards) {
+            $cards->where(function (Builder $cards) {
+                $closed = fn (Builder $units) => $units->where('status', '!=', 'published');
+                $cards->whereHas('unit', $closed)->orWhereHas('units', $closed);
+            });
+        });
     }
 
     public function bloom(): BelongsTo

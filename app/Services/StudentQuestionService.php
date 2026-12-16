@@ -517,7 +517,7 @@ class StudentQuestionService
         return QuestionRecord::query()
             ->with(['question', 'subs', 'aiFeedback'])
             ->where('student_id', $student->id)
-            ->whereHas('question', fn ($query) => $query->where('course_id', $courseId))
+            ->whereHas('question', fn ($query) => $query->where('course_id', $courseId)->openToStudents())
             ->when(
                 $questionId !== null,
                 fn ($query) => $query->where('question_id', $questionId),
@@ -545,7 +545,12 @@ class StudentQuestionService
             throw new ModelNotFoundException();
         }
 
-        $this->enrolledCourseId($student, (int) $record->question?->course_id);
+        $question = $record->question;
+        $this->enrolledCourseId($student, (int) $question?->course_id);
+
+        if ($question !== null && ! Question::query()->whereKey($question->id)->openToStudents()->exists()) {
+            throw new ModelNotFoundException();
+        }
 
         return $this->formatHistoryRecord($record);
     }
