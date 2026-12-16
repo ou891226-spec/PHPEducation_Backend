@@ -141,6 +141,24 @@ class QuestionApiTest extends TestCase
             ->assertJsonPath('question.practice.status', QuestionRecord::STATUS_WRONG)
             ->assertJsonPath('question.practice.review.my_answer', 'B')
             ->assertJsonPath('question.practice.review.correct_answer', 'A');
+
+        $wrongIds = collect($this->withToken($this->studentToken())
+            ->getJson("/api/v1/student/courses/{$question->course_id}/questions?status=wrong")
+            ->assertOk()
+            ->json('questions'))->pluck('id');
+        $this->assertTrue($wrongIds->contains($question->id));
+
+        $correctIds = collect($this->withToken($this->studentToken())
+            ->getJson("/api/v1/student/courses/{$question->course_id}/questions?status=correct")
+            ->assertOk()
+            ->json('questions'))->pluck('id');
+        $this->assertFalse($correctIds->contains($question->id));
+
+        $unansweredIds = collect($this->withToken($this->studentToken())
+            ->getJson("/api/v1/student/courses/{$question->course_id}/questions?status=unanswered")
+            ->assertOk()
+            ->json('questions'))->pluck('id');
+        $this->assertFalse($unansweredIds->contains($question->id));
     }
 
     public function test_fill_accepts_fullwidth_punctuation_as_halfwidth(): void

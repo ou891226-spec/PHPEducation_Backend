@@ -36,6 +36,8 @@ class StudentPracticeService
     /**
      * 篩選條件都可省略；有給 per_page 才分頁並回 meta。
      *
+     * status：未作答 unanswered、答對 correct、答錯 wrong（含尚未批改的實作題）。省略或 all 不過濾。
+     *
      * @param  array{knowledge_card_id?: int|null, type?: string|null, keyword?: string|null, scope?: string|null, chapter_id?: int|null, unit_id?: int|null, status?: string|null, page?: int|null, per_page?: int|null}  $filters
      * @return array{questions: list<array<string, mixed>>, chapters: list<array<string, mixed>>, meta?: array<string, int>}
      */
@@ -111,9 +113,12 @@ class StudentPracticeService
             }
         }
 
+        $status = $item['practice']['status'] ?? null;
+
         return match ($filters['status'] ?? 'all') {
-            'answered' => $item['practice'] !== null,
             'unanswered' => $item['practice'] === null,
+            'correct' => $status === 'correct',
+            'wrong' => $item['practice'] !== null && $status !== 'correct',
             default => true,
         };
     }

@@ -32,7 +32,7 @@ class QuestionController extends Controller
                 StudentPracticeService::SCOPE_COURSE,
             ])],
             'type' => ['nullable', Rule::in(Question::TYPES)],
-            'status' => ['nullable', Rule::in(['all', 'answered', 'unanswered'])],
+            'status' => ['nullable', Rule::in(['all', 'unanswered', 'correct', 'wrong'])],
             'keyword' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],

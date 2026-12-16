@@ -101,7 +101,7 @@ class StudentPracticeScopeApiTest extends TestCase
             ->assertJsonPath('meta.current_page', 2);
 
         $this->withToken($token)
-            ->getJson("{$base}?status=answered")
+            ->getJson("{$base}?status=correct")
             ->assertOk()
             ->assertJsonCount(0, 'questions');
 
