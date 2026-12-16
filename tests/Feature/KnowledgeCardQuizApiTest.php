@@ -94,7 +94,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertJsonPath('graph.chapters.0.units.0.knowledge_cards.0.completed', true)
             ->assertJsonPath('graph.chapters.0.units.0.knowledge_cards.0.has_quiz', true);
 
-        // 跨卡題不進即學即測：別卡沒有自己的 B11 題，改用「我已讀完」
+        // 跨卡題不進即學即測，別卡沒有自己的小試身手，所以尚未完成
         $this->withToken($token)
             ->getJson("/api/v1/student/courses/{$courseId}/knowledge-cards/{$otherCardId}/quiz")
             ->assertOk()
@@ -249,10 +249,11 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertJsonPath('completed', true)
             ->assertJsonPath('review.correct_answer', $remember->options->firstWhere('is_answer', true)?->title);
 
-        // 別卡沒有 B11 題目：讀完即完成，應用題改在題目練習作答
+        $otherQuiz = $this->createChoice($courseId, [$otherCardId], '別卡小試', 'B11');
         $this->withToken($token)
-            ->postJson("{$base}/{$otherCardId}/read")
-            ->assertOk();
+            ->postJson("{$base}/{$otherCardId}/quiz/questions/{$otherQuiz->id}", ['option_id' => $this->correctOption($otherQuiz)])
+            ->assertOk()
+            ->assertJsonPath('completed', true);
 
         $this->withToken($token)
             ->postJson("/api/v1/student/questions/{$apply->id}/submit", ['option_id' => $this->correctOption($apply)])
@@ -298,58 +299,38 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertUnprocessable();
     }
 
-    public function test_card_without_quiz_is_completed_by_reading(): void
+    public function test_reading_does_not_complete_a_card_or_unlock_practice(): void
     {
         [$courseId, $cardId, $plainCardId] = $this->seedCourse();
         $this->createChoice($courseId, [$cardId], '有題目');
-        $this->createCoding($courseId, [$plainCardId]);
+        $practice = $this->createCoding($courseId, [$plainCardId]);
 
         $token = $this->loginToken('s1411131000');
+
+        $this->withToken($token)
+            ->postJson("/api/v1/student/courses/{$courseId}/knowledge-cards/{$plainCardId}/read")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('card');
+
+        $this->withToken($token)
+            ->postJson("/api/v1/student/courses/{$courseId}/knowledge-cards/{$cardId}/read")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('card');
+
+        $this->assertDatabaseMissing('knowledge_card_completions', [
+            'knowledge_card_id' => $plainCardId,
+        ]);
 
         $this->withToken($token)
             ->getJson("/api/v1/student/courses/{$courseId}/knowledge-cards/{$plainCardId}/quiz")
             ->assertOk()
             ->assertJsonPath('has_quiz', false)
-            ->assertJsonCount(0, 'questions');
-
-        $this->withToken($token)
-            ->postJson("/api/v1/student/courses/{$courseId}/knowledge-cards/{$plainCardId}/read")
-            ->assertOk()
-            ->assertJsonPath('completed', true);
-
-        $this->withToken($token)
-            ->postJson("/api/v1/student/courses/{$courseId}/knowledge-cards/{$cardId}/read")
-            ->assertUnprocessable();
-
-        $this->assertDatabaseHas('knowledge_card_completions', [
-            'knowledge_card_id' => $plainCardId,
-            'method' => 'read',
-        ]);
-
-        $later = $this->createChoice($courseId, [$plainCardId], '之後才掛的題目');
-
-        $this->withToken($token)
-            ->getJson("/api/v1/student/courses/{$courseId}/knowledge-cards/{$plainCardId}/quiz")
-            ->assertOk()
             ->assertJsonPath('completed', false);
 
         $this->withToken($token)
-            ->getJson("/api/v1/student/courses/{$courseId}/learning-progress")
-            ->assertOk()
-            ->assertJsonPath('progress.chapters.0.units.0.knowledge_cards.1.status', 'not_started');
-
-        $this->withToken($token)
-            ->postJson(
-                "/api/v1/student/courses/{$courseId}/knowledge-cards/{$plainCardId}/quiz/questions/{$later->id}",
-                ['option_id' => $this->correctOption($later)],
-            )
-            ->assertOk()
-            ->assertJsonPath('completed', true);
-
-        $this->assertDatabaseHas('knowledge_card_completions', [
-            'knowledge_card_id' => $plainCardId,
-            'method' => 'quiz',
-        ]);
+            ->postJson("/api/v1/student/questions/{$practice->id}/submit", ['code' => '<?php echo 1;'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('question');
     }
 
     public function test_student_not_enrolled_cannot_open_quiz(): void

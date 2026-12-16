@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  *
  * - 即學即測題目：只掛此知識卡的 B11（記憶／事實）選擇題與是非題，每位學生固定抽 5 題；跨卡題留在題目練習
  * - 抽到的題目都作答過 → 知識卡完成（不論對錯）；每題只能答一次，交卷後給正確答案與說明
- * - 沒有 B11 題目：按「我已讀完」即完成
+ * - 正式題只在小試身手作答完後解鎖；讀完不算完成
  */
 class StudentKnowledgeCardService
 {
@@ -197,8 +197,8 @@ class StudentKnowledgeCardService
     ): ?KnowledgeCardCompletion {
         $completion = $this->completion($student, $course, $card);
 
-        // 讀完即完成只適用沒有題目的卡；老師之後掛了題目就要重新作答
-        if ($completion?->method === KnowledgeCardCompletion::METHOD_READ && $questions->isNotEmpty()) {
+        // 舊的「我已閱讀」紀錄不再算完成
+        if ($completion?->method !== KnowledgeCardCompletion::METHOD_QUIZ) {
             $completion = null;
         }
 
@@ -214,28 +214,16 @@ class StudentKnowledgeCardService
     }
 
     /**
-     * 沒有即學即測題目的知識卡：學生讀完即算完成。
-     *
-     * @return array<string, mixed>
+     * 讀完不算完成。正式題只在小試身手作答完後解鎖。
      */
-    public function markRead(Student $student, int $courseId, int $cardId): array
+    public function markRead(Student $student, int $courseId, int $cardId): never
     {
         $course = $this->enrolledCourse($student, $courseId);
-        $card = $this->publishedCard($course, $cardId);
+        $this->publishedCard($course, $cardId);
 
-        if ($this->quizQuestions($student, $course, $card)->isNotEmpty()) {
-            throw ValidationException::withMessages([
-                'card' => ['此知識卡需完成小試身手才算學會。'],
-            ]);
-        }
-
-        $completion = $this->completion($student, $course, $card)
-            ?? $this->markCompleted($student, $course, $card, KnowledgeCardCompletion::METHOD_READ);
-
-        return [
-            'completed' => true,
-            'completed_at' => $completion->completed_at,
-        ];
+        throw ValidationException::withMessages([
+            'card' => ['請先完成小試身手才能繼續。'],
+        ]);
     }
 
     /**
@@ -282,7 +270,7 @@ class StudentKnowledgeCardService
                         $correct = $stats->where('correct', true)->count();
                         $total = $questionIds->count();
                         $completed = $completedIds->has($card->id)
-                            && $this->countsAsCompleted($completedIds->get($card->id), $total > 0);
+                            && $this->countsAsCompleted($completedIds->get($card->id));
 
                         if (! $completed && $total > 0 && $answered === $total) {
                             $this->markCompleted($student, $course, $card, KnowledgeCardCompletion::METHOD_QUIZ);
@@ -384,7 +372,7 @@ class StudentKnowledgeCardService
         $quizCardIds = $this->cardQuizQuestionIds($student, $course);
 
         $completedIds = $this->completionMethods($student, $course)
-            ->filter(fn (string $method, int $cardId) => $this->countsAsCompleted($method, $quizCardIds->has($cardId)));
+            ->filter(fn (string $method) => $this->countsAsCompleted($method));
 
         $cardIds = $completedIds->keys()->merge($quizCardIds->keys())->unique();
 
@@ -415,7 +403,7 @@ class StudentKnowledgeCardService
         $completed = [];
 
         foreach ($this->completionMethods($student, $course) as $cardId => $method) {
-            if ($this->countsAsCompleted($method, $cardQuestionIds->has($cardId))) {
+            if ($this->countsAsCompleted($method)) {
                 $completed[(int) $cardId] = true;
             }
         }
@@ -515,9 +503,9 @@ class StudentKnowledgeCardService
             ->pluck('method', 'knowledge_card_id');
     }
 
-    private function countsAsCompleted(string $method, bool $hasQuiz): bool
+    private function countsAsCompleted(string $method): bool
     {
-        return $method === KnowledgeCardCompletion::METHOD_QUIZ || ! $hasQuiz;
+        return $method === KnowledgeCardCompletion::METHOD_QUIZ;
     }
 
     private function markCompleted(Student $student, Course $course, KnowledgeCard $card, string $method): KnowledgeCardCompletion

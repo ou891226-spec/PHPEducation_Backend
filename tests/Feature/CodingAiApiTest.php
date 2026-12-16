@@ -264,14 +264,14 @@ class CodingAiApiTest extends TestCase
         $card->units()->attach($unit->id);
         $question->knowledgeCards()->attach($card->id);
 
-        // 題目練習要先完成知識卡才能作答；只有實作題的卡讀完即完成
+        // 正式題目要先完成小試身手後才能進入題庫練習
         $student = Student::query()->where('student_no', '1411131000')->first();
         if ($student !== null) {
             KnowledgeCardCompletion::query()->create([
                 'student_id' => $student->id,
                 'course_id' => $course->id,
                 'knowledge_card_id' => $card->id,
-                'method' => KnowledgeCardCompletion::METHOD_READ,
+                'method' => KnowledgeCardCompletion::METHOD_QUIZ,
                 'completed_at' => now(),
             ]);
         }
