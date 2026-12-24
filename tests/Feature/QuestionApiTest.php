@@ -381,7 +381,7 @@ class QuestionApiTest extends TestCase
     public function test_choice_record_solo_follows_the_option(): void
     {
         $question = $this->makeChoiceQuestion($this->yingCourse());
-        $question->update(['bloom_id' => 'B12']);
+        $question->update(['bloom_id' => 'B22']);
         $correct = $question->options()->where('is_answer', true)->firstOrFail();
         $correct->update(['solo' => 3]);
 

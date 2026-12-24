@@ -19,7 +19,7 @@ class KnowledgeCardQuizApiTest extends TestCase
         [$courseId, $cardId, $otherCardId] = $this->seedCourse();
         $choice = $this->createChoice($courseId, [$cardId], '選擇題', 'B11');
         $trueFalse = $this->createChoice($courseId, [$cardId], '是非題', 'B11', Question::TYPE_TRUE_FALSE);
-        $shared = $this->createChoice($courseId, [$cardId, $otherCardId], '跨卡是非', 'B11', Question::TYPE_TRUE_FALSE);
+        $shared = $this->createChoice($courseId, [$cardId, $otherCardId], '跨卡是非', 'B12', Question::TYPE_TRUE_FALSE);
         $fill = $this->createFill($courseId, [$cardId]);
         $this->createChoice($courseId, [$cardId], '理解選擇題', 'B21');
         $this->createCoding($courseId, [$cardId]);
@@ -117,6 +117,59 @@ class KnowledgeCardQuizApiTest extends TestCase
 
         $this->assertTrue($practiceIds->contains($shared->id));
         $this->assertFalse($practiceIds->contains($trueFalse->id));
+    }
+
+    public function test_b12_and_b13_choice_questions_are_quiz_and_fill_is_not(): void
+    {
+        [$courseId, $cardId] = $this->seedCourse();
+        $b12 = $this->createChoice($courseId, [$cardId], '概念選擇題', 'B12');
+        $b13 = $this->createChoice($courseId, [$cardId], '程序是非題', 'B13', Question::TYPE_TRUE_FALSE);
+        $fill = $this->createFill($courseId, [$cardId], 'B11');
+        $apply = $this->createChoice($courseId, [$cardId], '應用選擇題', 'B21');
+
+        $token = $this->loginToken('s1411131000');
+        $base = "/api/v1/student/courses/{$courseId}/knowledge-cards/{$cardId}/quiz";
+
+        $quizIds = collect(
+            $this->withToken($token)
+                ->getJson($base)
+                ->assertOk()
+                ->assertJsonPath('has_quiz', true)
+                ->assertJsonPath('question_count', 2)
+                ->json('questions'),
+        )->pluck('id');
+
+        $this->assertEqualsCanonicalizing([$b12->id, $b13->id], $quizIds->all());
+
+        $this->withToken($token)
+            ->postJson("{$base}/questions/{$fill->id}", ['answers' => ['1' => 'echo']])
+            ->assertUnprocessable();
+
+        $this->withToken($token)
+            ->postJson("{$base}/questions/{$b12->id}", ['option_id' => $this->correctOption($b12)])
+            ->assertOk()
+            ->assertJsonPath('completed', false);
+
+        $this->withToken($token)
+            ->postJson("{$base}/questions/{$b13->id}", ['option_id' => $this->correctOption($b13)])
+            ->assertOk()
+            ->assertJsonPath('completed', true);
+
+        $practiceIds = collect(
+            $this->withToken($token)
+                ->getJson("/api/v1/student/courses/{$courseId}/questions")
+                ->assertOk()
+                ->json('questions'),
+        )->pluck('id');
+
+        $this->assertFalse($practiceIds->contains($b12->id));
+        $this->assertFalse($practiceIds->contains($b13->id));
+        $this->assertTrue($practiceIds->contains($fill->id));
+        $this->assertTrue($practiceIds->contains($apply->id));
+
+        $this->withToken($token)
+            ->getJson("/api/v1/student/questions/{$b12->id}")
+            ->assertNotFound();
     }
 
     public function test_quiz_draws_a_fixed_five_questions_per_student(): void
@@ -424,9 +477,9 @@ class KnowledgeCardQuizApiTest extends TestCase
     /**
      * @param  list<int>  $cardIds
      */
-    private function createFill(int $courseId, array $cardIds): Question
+    private function createFill(int $courseId, array $cardIds, string $bloomId = 'B31'): Question
     {
-        $question = $this->createQuestion($courseId, $cardIds, '填空題', Question::TYPE_FILL, 'B31');
+        $question = $this->createQuestion($courseId, $cardIds, '填空題', Question::TYPE_FILL, $bloomId);
         $question->subAnswers()->create(['sub_id' => 1, 'answer' => 'echo', 'solo' => 3]);
 
         return $question;

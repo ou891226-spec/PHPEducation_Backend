@@ -42,7 +42,12 @@ class StoreTeacherQuestionRequest extends FormRequest
             'expected_output' => ['nullable', 'string'],
             'reference_answer' => ['nullable', 'string'],
             'solo' => ['nullable', 'integer', 'between:1,5'],
-            'knowledge_card_ids' => ['required', 'array', 'min:1'],
+            'knowledge_card_ids' => array_values(array_filter([
+                'required',
+                'array',
+                'min:1',
+                $this->input('bloom_id') === 'B11' ? 'max:1' : null,
+            ])),
             'knowledge_card_ids.*' => ['integer', 'distinct', 'exists:knowledge_cards,id'],
             'options' => array_filter([
                 Rule::requiredIf($optionType),
@@ -113,6 +118,7 @@ class StoreTeacherQuestionRequest extends FormRequest
         return [
             'knowledge_card_ids.required' => '請選擇知識卡。若下拉是空的，代表這門課還沒有已發布教材。',
             'knowledge_card_ids.min' => '請至少選一張知識卡。',
+            'knowledge_card_ids.max' => 'B11 題目只能關聯一張知識卡，因為這類題目用於小試身手。',
             'bloom_id.in' => 'Bloom 編碼請選 B11～B43，例如 B11、B13、B42（大小寫皆可）。',
         ];
     }

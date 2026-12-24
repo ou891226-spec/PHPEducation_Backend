@@ -56,6 +56,26 @@ class TeacherQuestionApiTest extends TestCase
         }
     }
 
+    public function test_b11_question_rejects_multiple_knowledge_cards(): void
+    {
+        [$courseId, $cardIds] = $this->seedCourseWithCards(2);
+
+        $this->withToken($this->teacherToken())
+            ->postJson("/api/v1/teacher/courses/{$courseId}/questions", [
+                'title' => '跨卡 B11',
+                'type' => Question::TYPE_CHOICE,
+                'question_content' => '不該成功',
+                'bloom_id' => 'B11',
+                'knowledge_card_ids' => $cardIds,
+                'options' => [
+                    ['title' => 'A', 'is_answer' => true],
+                    ['title' => 'B', 'is_answer' => false],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('knowledge_card_ids');
+    }
+
     public function test_teacher_can_create_question_with_lowercase_bloom_code(): void
     {
         [$courseId, $cardIds] = $this->seedCourseWithCards(1);
@@ -255,7 +275,7 @@ class TeacherQuestionApiTest extends TestCase
                 'question_content' => 'PHP網頁的多行註解是用哪一個符號？',
                 'bloom_id' => 'B11',
                 'description' => '多行註解',
-                'knowledge_card_ids' => $cardIds,
+                'knowledge_card_ids' => [$cardIds[0]],
                 'options' => [
                     ['title' => '<?php ?>', 'is_answer' => false],
                     ['title' => '/* */', 'is_answer' => true],
@@ -269,7 +289,7 @@ class TeacherQuestionApiTest extends TestCase
             ->assertJsonPath('question.teacher_id', Course::query()->findOrFail($courseId)->teacher_id)
             ->assertJsonPath('question.bloom_id', 'B11')
             ->assertJsonPath('question.description', '多行註解')
-            ->assertJsonPath('question.knowledge_card_ids', $cardIds)
+            ->assertJsonPath('question.knowledge_card_ids', [$cardIds[0]])
             ->assertJsonPath('question.knowledge_cards.0.example', '$name = "PHP";')
             ->assertJsonPath('question.options.1.is_answer', true)
             ->assertJsonPath('question.options.1.solo', QuestionOption::SOLO_CORRECT)
@@ -757,7 +777,7 @@ class TeacherQuestionApiTest extends TestCase
             'title' => 'php註解',
             'type' => Question::TYPE_CHOICE,
             'question_content' => '多行註解？',
-            'bloom_id' => 'B11',
+            'bloom_id' => 'B12',
             'knowledge_card_ids' => $cardIds,
             'options' => [
                 ['title' => 'A', 'is_answer' => false],

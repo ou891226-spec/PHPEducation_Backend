@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * 學生知識卡學習：即學即測與完成狀態。
  *
- * - 即學即測題目：只掛此知識卡的 B11（記憶／事實）選擇題與是非題，每位學生固定抽 5 題；跨卡題留在題目練習
+ * - 即學即測題目：只掛此知識卡的 B11、B12、B13 選擇題與是非題，每位學生固定抽 5 題
  * - 抽到的題目都作答過 → 知識卡完成（不論對錯）；每題只能答一次，交卷後給正確答案與說明
  * - 正式題只在小試身手作答完後解鎖；讀完不算完成
  */
@@ -26,7 +26,7 @@ class StudentKnowledgeCardService
 {
     public const QUIZ_TYPES = [Question::TYPE_CHOICE, Question::TYPE_TRUE_FALSE];
 
-    public const QUIZ_BLOOM_ID = 'B11';
+    public const QUIZ_BLOOM_IDS = ['B11', 'B12', 'B13'];
 
     public const QUIZ_SIZE = 5;
 
@@ -426,7 +426,7 @@ class StudentKnowledgeCardService
             ->with(['options', 'subAnswers', 'knowledgeCards:id,title,content,example'])
             ->where('course_id', $course->id)
             ->whereIn('type', self::QUIZ_TYPES)
-            ->where('bloom_id', self::QUIZ_BLOOM_ID)
+            ->whereIn('bloom_id', self::QUIZ_BLOOM_IDS)
             ->whereHas('knowledgeCards', fn (Builder $query) => $query->whereKey($card->id))
             ->has('knowledgeCards', '=', 1)
             ->orderBy('id')
@@ -469,7 +469,7 @@ class StudentKnowledgeCardService
             ->join('questions', 'questions.id', '=', 'question_knowledge_cards.question_id')
             ->where('questions.course_id', $course->id)
             ->whereIn('questions.type', self::QUIZ_TYPES)
-            ->where('questions.bloom_id', self::QUIZ_BLOOM_ID)
+            ->whereIn('questions.bloom_id', self::QUIZ_BLOOM_IDS)
             ->whereIn('question_knowledge_cards.question_id', DB::table('question_knowledge_cards')
                 ->select('question_id')
                 ->groupBy('question_id')
