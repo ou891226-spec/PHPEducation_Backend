@@ -147,7 +147,10 @@ class TeacherQuestionApiTest extends TestCase
             ->assertJsonCount(1, 'knowledge_cards')
             ->assertJsonPath('knowledge_cards.0.id', $explainCardId)
             ->assertJsonPath('knowledge_cards.0.title', '變數')
-            ->assertJsonPath('knowledge_cards.0.chapter_name', '第一章 PHP 簡介');
+            ->assertJsonPath('knowledge_cards.0.chapter_name', '第一章 PHP 簡介')
+            ->assertJsonPath('knowledge_cards.0.chapter_sort_order', 1)
+            ->assertJsonPath('knowledge_cards.0.unit_name', '說明')
+            ->assertJsonPath('knowledge_cards.0.unit_sort_order', 1);
     }
 
     public function test_course_knowledge_cards_unique_per_topic_and_omit_lecture_rows(): void

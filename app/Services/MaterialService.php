@@ -217,12 +217,17 @@ class MaterialService
             }
 
             $unit = $card->primaryUnit();
+            $chapter = $unit?->chapter;
             $item = [
                 'id' => $card->id,
                 'title' => $title,
                 'example' => $card->example,
+                'unit_id' => $unit?->id,
                 'unit_name' => $unit?->name,
-                'chapter_name' => $unit?->chapter?->name,
+                'unit_sort_order' => $unit?->sort_order,
+                'chapter_id' => $chapter?->id,
+                'chapter_name' => $chapter?->name,
+                'chapter_sort_order' => $chapter?->sort_order,
                 'practice' => KnowledgeConcept::isPracticeSection((string) $unit?->name),
                 'content_len' => mb_strlen((string) $card->content),
             ];
@@ -246,8 +251,12 @@ class MaterialService
                 'id' => $item['id'],
                 'title' => $item['title'],
                 'example' => $item['example'],
+                'unit_id' => $item['unit_id'],
                 'unit_name' => $item['unit_name'],
+                'unit_sort_order' => $item['unit_sort_order'],
+                'chapter_id' => $item['chapter_id'],
                 'chapter_name' => $item['chapter_name'],
+                'chapter_sort_order' => $item['chapter_sort_order'],
             ])
             ->values()
             ->all();

@@ -713,7 +713,7 @@ Request：`name`（必填）、`sort_order`、`status`（`draft`／`published`�
 | Method | URL | 說明 |
 |--------|-----|------|
 | GET | `/api/v1/teacher/blooms` | Bloom 對照 |
-| GET | `/api/v1/teacher/courses/{courseId}/knowledge-cards` | 出題用知識點（依章節分組、去重） |
+| GET | `/api/v1/teacher/courses/{courseId}/knowledge-cards` | 出題用知識點（依章節分組、去重）。每筆含 `chapter_id`、`chapter_name`、`chapter_sort_order`、`unit_id`、`unit_name`、`unit_sort_order`，前端章節／單元選單依這些編號排序與顯示 |
 | GET | `/api/v1/teacher/courses/{courseId}/questions` | 題目列表（含正解），回 `questions` |
 | POST | `/api/v1/teacher/courses/{courseId}/questions` | 新增 |
 | GET | `/api/v1/teacher/questions/{questionId}` | 單題，回 `question`（含 `options`、`sub_answers`、`knowledge_cards`） |
