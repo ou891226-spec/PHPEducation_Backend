@@ -262,7 +262,15 @@ class CodingAiApiTest extends TestCase
             'sort_order' => 1,
         ]);
         $card->units()->attach($unit->id);
-        $question->knowledgeCards()->attach($card->id);
+        $otherCard = KnowledgeCard::query()->create([
+            'unit_id' => $unit->id,
+            'course_id' => $course->id,
+            'title' => '卡片 實作題 2',
+            'content' => '內容',
+            'sort_order' => 2,
+        ]);
+        $otherCard->units()->attach($unit->id);
+        $question->knowledgeCards()->attach([$card->id, $otherCard->id]);
 
         // 正式題目要先完成小試身手後才能進入題庫練習
         $student = Student::query()->where('student_no', '1411131000')->first();
@@ -271,6 +279,13 @@ class CodingAiApiTest extends TestCase
                 'student_id' => $student->id,
                 'course_id' => $course->id,
                 'knowledge_card_id' => $card->id,
+                'method' => KnowledgeCardCompletion::METHOD_QUIZ,
+                'completed_at' => now(),
+            ]);
+            KnowledgeCardCompletion::query()->create([
+                'student_id' => $student->id,
+                'course_id' => $course->id,
+                'knowledge_card_id' => $otherCard->id,
                 'method' => KnowledgeCardCompletion::METHOD_QUIZ,
                 'completed_at' => now(),
             ]);

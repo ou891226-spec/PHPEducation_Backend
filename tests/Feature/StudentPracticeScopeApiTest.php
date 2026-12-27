@@ -28,7 +28,7 @@ class StudentPracticeScopeApiTest extends TestCase
         $response = $this->withToken($this->loginToken('s1411131000'))
             ->getJson("/api/v1/student/courses/{$seed['course']}/questions")
             ->assertOk()
-            ->assertJsonCount(5, 'questions')
+            ->assertJsonCount(4, 'questions')
             ->assertJsonCount(2, 'chapters')
             ->assertJsonPath('chapters.0.sort_order', 1)
             ->assertJsonPath('chapters.0.units.0.sort_order', 1)
@@ -37,8 +37,7 @@ class StudentPracticeScopeApiTest extends TestCase
 
         $questions = collect($response->json('questions'))->keyBy('id');
 
-        $this->assertSame('card', $questions[$single->id]['scope']);
-        $this->assertSame([$seed['unitA']], $questions[$single->id]['scope_unit_ids']);
+        $this->assertArrayNotHasKey($single->id, $questions->all());
         $this->assertSame('unit', $questions[$sameUnit->id]['scope']);
         $this->assertSame([$seed['unitA']], $questions[$sameUnit->id]['scope_unit_ids']);
         $this->assertSame('chapter', $questions[$sameChapter->id]['scope']);
@@ -60,6 +59,10 @@ class StudentPracticeScopeApiTest extends TestCase
 
         $this->withToken($this->loginToken('s1411131000'))
             ->getJson("/api/v1/student/questions/{$cardQuiz->id}")
+            ->assertNotFound();
+
+        $this->withToken($this->loginToken('s1411131000'))
+            ->getJson("/api/v1/student/questions/{$single->id}")
             ->assertNotFound();
     }
 
@@ -95,10 +98,10 @@ class StudentPracticeScopeApiTest extends TestCase
     public function test_list_returns_summary_and_filters_on_the_server(): void
     {
         $seed = $this->seedCourse();
-        $single = $this->createFill($seed['course'], [$seed['if']], '單卡 if');
+        $single = $this->createFill($seed['course'], [$seed['if'], $seed['switch']], '單卡 if');
         $sameUnit = $this->createChoice($seed['course'], [$seed['if'], $seed['switch']], '同單元');
         $sameChapter = $this->createChoice($seed['course'], [$seed['if'], $seed['for']], '同章節');
-        $this->createFill($seed['course'], [$seed['for']], '單卡 for');
+        $this->createFill($seed['course'], [$seed['for'], $seed['function']], '單卡 for');
         $token = $this->loginToken('s1411131000');
         $base = "/api/v1/student/courses/{$seed['course']}/questions";
 
@@ -114,14 +117,13 @@ class StudentPracticeScopeApiTest extends TestCase
         $this->withToken($token)
             ->getJson("{$base}?scope=card&unit_id={$seed['unitA']}")
             ->assertOk()
-            ->assertJsonCount(1, 'questions')
-            ->assertJsonPath('questions.0.id', $single->id);
+            ->assertJsonCount(0, 'questions');
 
         $this->withToken($token)
             ->getJson("{$base}?scope=unit&chapter_id={$seed['chapter1']}")
             ->assertOk()
-            ->assertJsonCount(1, 'questions')
-            ->assertJsonPath('questions.0.id', $sameUnit->id);
+            ->assertJsonCount(2, 'questions')
+            ->assertJsonPath('questions.0.id', $single->id);
 
         $this->withToken($token)
             ->getJson("{$base}?keyword=單卡")
@@ -156,7 +158,6 @@ class StudentPracticeScopeApiTest extends TestCase
     public function test_question_is_locked_until_every_card_is_completed(): void
     {
         $seed = $this->seedCourse();
-        $single = $this->createFill($seed['course'], [$seed['if']], '單卡');
         $sameUnit = $this->createChoice($seed['course'], [$seed['if'], $seed['switch']], '同單元');
         $token = $this->loginToken('s1411131000');
 
@@ -167,7 +168,7 @@ class StudentPracticeScopeApiTest extends TestCase
             ->assertJsonCount(2, 'question.locked_cards');
 
         $this->withToken($token)
-            ->postJson("/api/v1/student/questions/{$single->id}/submit", ['answers' => ['1' => 'echo']])
+            ->postJson("/api/v1/student/questions/{$sameUnit->id}/submit", ['option_id' => $sameUnit->options->firstWhere('is_answer', true)->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('question');
 
@@ -186,8 +187,16 @@ class StudentPracticeScopeApiTest extends TestCase
             ->assertJsonPath('question.locked', true)
             ->assertJsonPath('question.locked_cards.0.title', 'switch');
 
+        KnowledgeCardCompletion::query()->create([
+            'student_id' => $student->id,
+            'course_id' => $seed['course'],
+            'knowledge_card_id' => $seed['switch'],
+            'method' => KnowledgeCardCompletion::METHOD_QUIZ,
+            'completed_at' => now(),
+        ]);
+
         $this->withToken($token)
-            ->postJson("/api/v1/student/questions/{$single->id}/submit", ['answers' => ['1' => 'echo']])
+            ->postJson("/api/v1/student/questions/{$sameUnit->id}/submit", ['option_id' => $sameUnit->options->firstWhere('is_answer', true)->id])
             ->assertOk()
             ->assertJsonPath('system_status', 'correct');
     }

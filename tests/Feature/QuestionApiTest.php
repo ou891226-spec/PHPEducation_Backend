@@ -576,19 +576,17 @@ class QuestionApiTest extends TestCase
         $card->units()->attach($unit->id);
         $cardIds = [$card->id];
 
-        // 單卡選擇／是非題屬於小試身手，正式練習測試改掛兩張卡
-        if (in_array($type, [Question::TYPE_CHOICE, Question::TYPE_TRUE_FALSE], true)) {
-            $practiceCard = KnowledgeCard::query()->create([
-                'unit_id' => $unit->id,
-                'course_id' => $course->id,
-                'title' => '練習卡片 '.$title,
-                'content' => '內容',
-                'example' => '$name = "PHP";',
-                'sort_order' => 2,
-            ]);
-            $practiceCard->units()->attach($unit->id);
-            $cardIds[] = $practiceCard->id;
-        }
+        // 單卡題屬於小試身手，正式練習測試改掛兩張卡
+        $practiceCard = KnowledgeCard::query()->create([
+            'unit_id' => $unit->id,
+            'course_id' => $course->id,
+            'title' => '練習卡片 '.$title,
+            'content' => '內容',
+            'example' => '$name = "PHP";',
+            'sort_order' => 2,
+        ]);
+        $practiceCard->units()->attach($unit->id);
+        $cardIds[] = $practiceCard->id;
 
         $question->knowledgeCards()->attach($cardIds);
 

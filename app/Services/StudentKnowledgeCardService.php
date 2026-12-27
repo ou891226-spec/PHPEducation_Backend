@@ -18,14 +18,12 @@ use Illuminate\Validation\ValidationException;
 /**
  * 學生知識卡學習：即學即測與完成狀態。
  *
- * - 即學即測題目：只掛此知識卡的選擇題與是非題，不限 Bloom，每位學生固定抽 5 題
+ * - 即學即測題目：只掛此知識卡的題目，不限題型與 Bloom，每位學生固定抽 5 題
  * - 抽到的題目都作答過 → 知識卡完成（不論對錯）；每題只能答一次，交卷後給正確答案與說明
  * - 正式題只在小試身手作答完後解鎖；讀完不算完成
  */
 class StudentKnowledgeCardService
 {
-    public const QUIZ_TYPES = [Question::TYPE_CHOICE, Question::TYPE_TRUE_FALSE];
-
     public const QUIZ_SIZE = 5;
 
     public function __construct(
@@ -200,7 +198,7 @@ class StudentKnowledgeCardService
             $completion = null;
         }
 
-        if ($completion !== null || $questions->isEmpty()) {
+        if ($questions->isEmpty()) {
             return $completion;
         }
 
@@ -248,9 +246,10 @@ class StudentKnowledgeCardService
             ->where('student_id', $student->id)
             ->whereHas('question', fn (Builder $query) => $query->where('course_id', $course->id))
             ->orderBy('id')
-            ->get(['id', 'question_id', 'system_status', 'created_at']);
+            ->get(['id', 'question_id', 'source', 'system_status', 'created_at']);
 
-        $questionStats = $records->groupBy('question_id')->map(fn ($items) => [
+        $quizRecords = $records->where('source', QuestionRecord::SOURCE_QUIZ);
+        $questionStats = $quizRecords->groupBy('question_id')->map(fn ($items) => [
             'correct' => $items->contains('system_status', QuestionRecord::STATUS_CORRECT),
             'last_at' => $items->last()->created_at,
         ]);
@@ -267,12 +266,13 @@ class StudentKnowledgeCardService
                         $answered = $stats->count();
                         $correct = $stats->where('correct', true)->count();
                         $total = $questionIds->count();
-                        $completed = $completedIds->has($card->id)
-                            && $this->countsAsCompleted($completedIds->get($card->id));
+                        $completed = $total > 0
+                            ? $answered === $total
+                            : $completedIds->has($card->id)
+                                && $this->countsAsCompleted($completedIds->get($card->id));
 
-                        if (! $completed && $total > 0 && $answered === $total) {
+                        if ($completed && $total > 0) {
                             $this->markCompleted($student, $course, $card, KnowledgeCardCompletion::METHOD_QUIZ);
-                            $completed = true;
                         }
 
                         $status = match (true) {
@@ -368,22 +368,21 @@ class StudentKnowledgeCardService
     public function cardStatusMap(Student $student, Course $course): array
     {
         $quizCardIds = $this->cardQuizQuestionIds($student, $course);
+        $completedIds = array_fill_keys($this->completedCardIds($student, $course), true);
 
-        $completedIds = $this->completionMethods($student, $course)
-            ->filter(fn (string $method) => $this->countsAsCompleted($method));
-
-        $cardIds = $completedIds->keys()->merge($quizCardIds->keys())->unique();
+        $cardIds = collect(array_keys($completedIds))->merge($quizCardIds->keys())->unique();
 
         return $cardIds
             ->mapWithKeys(fn ($id) => [(int) $id => [
-                'completed' => $completedIds->has($id),
+                'completed' => isset($completedIds[(int) $id]),
                 'has_quiz' => $quizCardIds->has($id),
             ]])
             ->all();
     }
 
     /**
-     * 已完成的知識卡：有完成紀錄，或抽到的即學即測題目都作答過。
+     * 有小試身手的卡，要目前抽到的題目都答過才算完成。
+     * 舊完成紀錄不能蓋過後來新增、尚未作答的小試身手題。
      *
      * @return list<int>
      */
@@ -393,6 +392,7 @@ class StudentKnowledgeCardService
 
         $answeredIds = QuestionRecord::query()
             ->where('student_id', $student->id)
+            ->where('source', QuestionRecord::SOURCE_QUIZ)
             ->whereIn('question_id', $cardQuestionIds->flatten()->unique()->values())
             ->distinct()
             ->pluck('question_id')
@@ -401,7 +401,7 @@ class StudentKnowledgeCardService
         $completed = [];
 
         foreach ($this->completionMethods($student, $course) as $cardId => $method) {
-            if ($this->countsAsCompleted($method)) {
+            if ($this->countsAsCompleted($method) && ! $cardQuestionIds->has($cardId)) {
                 $completed[(int) $cardId] = true;
             }
         }
@@ -423,7 +423,6 @@ class StudentKnowledgeCardService
         $questions = Question::query()
             ->with(['options', 'subAnswers', 'knowledgeCards:id,title,content,example'])
             ->where('course_id', $course->id)
-            ->whereIn('type', self::QUIZ_TYPES)
             ->whereHas('knowledgeCards', fn (Builder $query) => $query->whereKey($card->id))
             ->has('knowledgeCards', '=', 1)
             ->orderBy('id')
@@ -465,7 +464,6 @@ class StudentKnowledgeCardService
         return DB::table('question_knowledge_cards')
             ->join('questions', 'questions.id', '=', 'question_knowledge_cards.question_id')
             ->where('questions.course_id', $course->id)
-            ->whereIn('questions.type', self::QUIZ_TYPES)
             ->whereIn('question_knowledge_cards.question_id', DB::table('question_knowledge_cards')
                 ->select('question_id')
                 ->groupBy('question_id')
