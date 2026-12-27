@@ -335,6 +335,7 @@ class StudentPracticeService
 
     /**
      * 已發布單元的章節／單元／知識卡結構，給範圍判斷與前端下拉選單使用。
+     * 沒有已開放單元的章節不列入，編號用教材的 sort_order。
      *
      * @return array{tree: list<array<string, mixed>>, card_units: array<int, list<int>>, unit_chapter: array<int, int>, completed: array<int, bool>, closed_cards: array<int, true>}
      */
@@ -366,6 +367,7 @@ class StudentPracticeService
                 return [
                     'id' => $chapter->id,
                     'name' => $chapter->name,
+                    'sort_order' => $chapter->sort_order,
                     'units' => $chapter->units
                         ->map(function (Unit $unit) use ($chapter, $completed, &$cardUnits, &$unitChapter) {
                             $unitChapter[$unit->id] = $chapter->id;
@@ -373,6 +375,7 @@ class StudentPracticeService
                             return [
                                 'id' => $unit->id,
                                 'name' => $unit->name,
+                                'sort_order' => $unit->sort_order,
                                 'knowledge_cards' => $unit->knowledgeCards
                                     ->map(function (KnowledgeCard $card) use ($unit, $completed, &$cardUnits) {
                                         $cardUnits[$card->id][] = $unit->id;
@@ -380,6 +383,7 @@ class StudentPracticeService
                                         return [
                                             'id' => $card->id,
                                             'title' => $card->title,
+                                            'sort_order' => $card->sort_order,
                                             'completed' => isset($completed[$card->id]),
                                         ];
                                     })
@@ -391,6 +395,7 @@ class StudentPracticeService
                         ->all(),
                 ];
             })
+            ->filter(fn (array $chapter) => $chapter['units'] !== [])
             ->values()
             ->all();
 

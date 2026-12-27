@@ -792,7 +792,7 @@ Request：`name`（必填）、`sort_order`、`status`（`draft`／`published`�
 
 | Method | URL | 說明 |
 |--------|-----|------|
-| GET | `/api/v1/student/courses/{courseId}/questions` | 題目列表（摘要），回 `questions`、`chapters`（下拉用的章節／單元／知識卡樹） |
+| GET | `/api/v1/student/courses/{courseId}/questions` | 題目列表（摘要），回 `questions`、`chapters`（下拉用的章節／單元／知識卡樹）。只含已開放單元；沒有已開放單元的章節不列入。章、單元、知識卡都帶 `sort_order`，編號與課程內容一致 |
 | GET | `/api/v1/student/questions/{questionId}` | 單題 |
 | POST | `/api/v1/student/questions/{questionId}/submit` | 交卷，每題只能答一次（再交 **422**） |
 | GET | `/api/v1/student/courses/{courseId}/question-records` | 自己的作答紀錄（可加 `question_id`） |

@@ -30,7 +30,10 @@ class StudentPracticeScopeApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(5, 'questions')
             ->assertJsonCount(2, 'chapters')
-            ->assertJsonPath('chapters.0.units.0.knowledge_cards.0.title', 'if');
+            ->assertJsonPath('chapters.0.sort_order', 1)
+            ->assertJsonPath('chapters.0.units.0.sort_order', 1)
+            ->assertJsonPath('chapters.0.units.0.knowledge_cards.0.title', 'if')
+            ->assertJsonPath('chapters.0.units.0.knowledge_cards.0.sort_order', 1);
 
         $questions = collect($response->json('questions'))->keyBy('id');
 
@@ -58,6 +61,35 @@ class StudentPracticeScopeApiTest extends TestCase
         $this->withToken($this->loginToken('s1411131000'))
             ->getJson("/api/v1/student/questions/{$cardQuiz->id}")
             ->assertNotFound();
+    }
+
+    public function test_question_filters_hide_chapters_without_published_units(): void
+    {
+        $seed = $this->seedCourse();
+        $token = $this->loginToken('teacher@school.edu.tw');
+        $hiddenChapter = $this->withToken($token)
+            ->postJson("/api/v1/teacher/courses/{$seed['course']}/chapters", [
+                'name' => '未開放章',
+                'sort_order' => 8,
+            ])
+            ->assertCreated()
+            ->json('chapter.id');
+        $this->withToken($token)
+            ->postJson("/api/v1/teacher/chapters/{$hiddenChapter}/units", [
+                'name' => '草稿單元',
+                'status' => 'draft',
+            ])
+            ->assertCreated();
+
+        $chapters = collect($this->withToken($this->loginToken('s1411131000'))
+            ->getJson("/api/v1/student/courses/{$seed['course']}/questions")
+            ->assertOk()
+            ->assertJsonCount(2, 'chapters')
+            ->json('chapters'));
+
+        $this->assertSame(['第一章', '第二章'], $chapters->pluck('name')->all());
+        $this->assertFalse($chapters->contains(fn (array $chapter) => $chapter['id'] === $hiddenChapter));
+        $this->assertSame([1, 2], $chapters->pluck('sort_order')->all());
     }
 
     public function test_list_returns_summary_and_filters_on_the_server(): void
