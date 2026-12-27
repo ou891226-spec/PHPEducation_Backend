@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * 學生題目練習：依題目掛的知識卡分範圍，並在知識卡未完成前鎖住題目。
- * 單卡的 B11、B12、B13 選擇／是非題屬於即學即測，不在題目練習出現。B11 只能掛一張知識卡。
+ * 只掛一張知識卡的選擇／是非題屬於即學即測，不限 Bloom，不在題目練習出現。B11 只能掛一張知識卡。
  *
  * - card：只掛一張知識卡
  * - unit：多張卡，有共同單元
@@ -244,14 +244,13 @@ class StudentPracticeService
     }
 
     /**
-     * 只掛一張知識卡的 B11、B12、B13 選擇／是非題只在該卡的即學即測出現，不列入題目練習。
+     * 只掛一張知識卡的選擇／是非題只在該卡的即學即測出現，不限 Bloom，不列入題目練習。
      *
      * @param  array<string, mixed>  $question
      */
     private function isCardQuiz(array $question): bool
     {
         return count($question['knowledge_cards']) === 1
-            && in_array($question['bloom_id'], StudentKnowledgeCardService::QUIZ_BLOOM_IDS, true)
             && in_array($question['type'], StudentKnowledgeCardService::QUIZ_TYPES, true);
     }
 

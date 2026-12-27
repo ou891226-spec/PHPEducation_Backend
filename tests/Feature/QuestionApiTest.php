@@ -574,18 +574,36 @@ class QuestionApiTest extends TestCase
             'sort_order' => 1,
         ]);
         $card->units()->attach($unit->id);
-        $question->knowledgeCards()->attach($card->id);
+        $cardIds = [$card->id];
+
+        // 單卡選擇／是非題屬於小試身手，正式練習測試改掛兩張卡
+        if (in_array($type, [Question::TYPE_CHOICE, Question::TYPE_TRUE_FALSE], true)) {
+            $practiceCard = KnowledgeCard::query()->create([
+                'unit_id' => $unit->id,
+                'course_id' => $course->id,
+                'title' => '練習卡片 '.$title,
+                'content' => '內容',
+                'example' => '$name = "PHP";',
+                'sort_order' => 2,
+            ]);
+            $practiceCard->units()->attach($unit->id);
+            $cardIds[] = $practiceCard->id;
+        }
+
+        $question->knowledgeCards()->attach($cardIds);
 
         // 題目練習要先完成知識卡才能作答
         $student = Student::query()->where('student_no', '1411131000')->first();
         if ($student !== null) {
-            KnowledgeCardCompletion::query()->create([
-                'student_id' => $student->id,
-                'course_id' => $course->id,
-                'knowledge_card_id' => $card->id,
-                'method' => KnowledgeCardCompletion::METHOD_QUIZ,
-                'completed_at' => now(),
-            ]);
+            foreach ($cardIds as $cardId) {
+                KnowledgeCardCompletion::query()->create([
+                    'student_id' => $student->id,
+                    'course_id' => $course->id,
+                    'knowledge_card_id' => $cardId,
+                    'method' => KnowledgeCardCompletion::METHOD_QUIZ,
+                    'completed_at' => now(),
+                ]);
+            }
         }
 
         return $question;

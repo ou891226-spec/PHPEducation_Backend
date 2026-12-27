@@ -17,13 +17,13 @@ class StudentPracticeScopeApiTest extends TestCase
     public function test_questions_are_classified_by_card_unit_chapter_and_course(): void
     {
         $seed = $this->seedCourse();
-        $single = $this->createChoice($seed['course'], [$seed['if']], '單卡');
+        $single = $this->createFill($seed['course'], [$seed['if']], '單卡');
         $sameUnit = $this->createChoice($seed['course'], [$seed['if'], $seed['switch']], '同單元');
         $sameChapter = $this->createChoice($seed['course'], [$seed['if'], $seed['for']], '同章節');
         $crossChapter = $this->createChoice($seed['course'], [$seed['if'], $seed['function']], '跨章節');
         $noCard = $this->createChoice($seed['course'], [], '沒掛卡');
         $this->createChoice($seed['course'], [$seed['draft']], '未發布');
-        $cardQuiz = $this->createChoice($seed['course'], [$seed['if']], '即學即測題', 'B11');
+        $cardQuiz = $this->createChoice($seed['course'], [$seed['if']], '即學即測題', 'B21');
 
         $response = $this->withToken($this->loginToken('s1411131000'))
             ->getJson("/api/v1/student/courses/{$seed['course']}/questions")
@@ -95,10 +95,10 @@ class StudentPracticeScopeApiTest extends TestCase
     public function test_list_returns_summary_and_filters_on_the_server(): void
     {
         $seed = $this->seedCourse();
-        $single = $this->createChoice($seed['course'], [$seed['if']], '單卡 if');
+        $single = $this->createFill($seed['course'], [$seed['if']], '單卡 if');
         $sameUnit = $this->createChoice($seed['course'], [$seed['if'], $seed['switch']], '同單元');
         $sameChapter = $this->createChoice($seed['course'], [$seed['if'], $seed['for']], '同章節');
-        $this->createChoice($seed['course'], [$seed['for']], '單卡 for');
+        $this->createFill($seed['course'], [$seed['for']], '單卡 for');
         $token = $this->loginToken('s1411131000');
         $base = "/api/v1/student/courses/{$seed['course']}/questions";
 
@@ -131,7 +131,7 @@ class StudentPracticeScopeApiTest extends TestCase
         $this->withToken($token)
             ->getJson("{$base}?type=fill")
             ->assertOk()
-            ->assertJsonCount(0, 'questions');
+            ->assertJsonCount(2, 'questions');
 
         $this->withToken($token)
             ->getJson("{$base}?status=unanswered&per_page=2&page=2")
@@ -156,7 +156,7 @@ class StudentPracticeScopeApiTest extends TestCase
     public function test_question_is_locked_until_every_card_is_completed(): void
     {
         $seed = $this->seedCourse();
-        $single = $this->createChoice($seed['course'], [$seed['if']], '單卡');
+        $single = $this->createFill($seed['course'], [$seed['if']], '單卡');
         $sameUnit = $this->createChoice($seed['course'], [$seed['if'], $seed['switch']], '同單元');
         $token = $this->loginToken('s1411131000');
 
@@ -167,7 +167,7 @@ class StudentPracticeScopeApiTest extends TestCase
             ->assertJsonCount(2, 'question.locked_cards');
 
         $this->withToken($token)
-            ->postJson("/api/v1/student/questions/{$single->id}/submit", ['option_id' => $this->correctOption($single)])
+            ->postJson("/api/v1/student/questions/{$single->id}/submit", ['answers' => ['1' => 'echo']])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('question');
 
@@ -187,7 +187,7 @@ class StudentPracticeScopeApiTest extends TestCase
             ->assertJsonPath('question.locked_cards.0.title', 'switch');
 
         $this->withToken($token)
-            ->postJson("/api/v1/student/questions/{$single->id}/submit", ['option_id' => $this->correctOption($single)])
+            ->postJson("/api/v1/student/questions/{$single->id}/submit", ['answers' => ['1' => 'echo']])
             ->assertOk()
             ->assertJsonPath('system_status', 'correct');
     }
@@ -267,9 +267,24 @@ class StudentPracticeScopeApiTest extends TestCase
         return $question->load('options');
     }
 
-    private function correctOption(Question $question): int
+    /**
+     * @param  list<int>  $cardIds
+     */
+    private function createFill(int $courseId, array $cardIds, string $title, string $bloomId = 'B21'): Question
     {
-        return $question->options->firstWhere('is_answer', true)->id;
+        $course = Course::query()->findOrFail($courseId);
+        $question = Question::query()->create([
+            'course_id' => $course->id,
+            'teacher_id' => $course->teacher_id,
+            'title' => $title,
+            'type' => Question::TYPE_FILL,
+            'question_content' => "{$title}（1）",
+            'bloom_id' => $bloomId,
+        ]);
+        $question->knowledgeCards()->attach($cardIds);
+        $question->subAnswers()->create(['sub_id' => 1, 'answer' => 'echo', 'solo' => 3]);
+
+        return $question;
     }
 
     private function loginToken(string $account): string

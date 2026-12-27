@@ -21,7 +21,7 @@ class KnowledgeCardQuizApiTest extends TestCase
         $trueFalse = $this->createChoice($courseId, [$cardId], '是非題', 'B11', Question::TYPE_TRUE_FALSE);
         $shared = $this->createChoice($courseId, [$cardId, $otherCardId], '跨卡是非', 'B12', Question::TYPE_TRUE_FALSE);
         $fill = $this->createFill($courseId, [$cardId]);
-        $this->createChoice($courseId, [$cardId], '理解選擇題', 'B21');
+        $apply = $this->createChoice($courseId, [$cardId], '理解選擇題', 'B21');
         $this->createCoding($courseId, [$cardId]);
 
         $token = $this->loginToken('s1411131000');
@@ -32,7 +32,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('has_quiz', true)
             ->assertJsonPath('completed', false)
-            ->assertJsonPath('question_count', 2)
+            ->assertJsonPath('question_count', 3)
             ->assertJsonPath('questions.0.id', $choice->id)
             ->assertJsonMissingPath('questions.0.bloom_id')
             ->assertJsonPath('questions.0.answered', false)
@@ -69,10 +69,17 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('system_status', 'correct')
             ->assertJsonPath('correct_count', 1)
-            ->assertJsonPath('completed', true)
+            ->assertJsonPath('completed', false)
             ->assertJsonPath('review.correct_answer', $trueFalse->options->firstWhere('is_answer', true)?->title);
 
-        $this->assertSame(2, QuestionRecord::query()->where('source', QuestionRecord::SOURCE_QUIZ)->count());
+        $this->withToken($token)
+            ->postJson("{$base}/questions/{$apply->id}", ['option_id' => $this->correctOption($apply)])
+            ->assertOk()
+            ->assertJsonPath('system_status', 'correct')
+            ->assertJsonPath('correct_count', 2)
+            ->assertJsonPath('completed', true);
+
+        $this->assertSame(3, QuestionRecord::query()->where('source', QuestionRecord::SOURCE_QUIZ)->count());
 
         $this->withToken($token)
             ->getJson($base)
@@ -119,7 +126,7 @@ class KnowledgeCardQuizApiTest extends TestCase
         $this->assertFalse($practiceIds->contains($trueFalse->id));
     }
 
-    public function test_b12_and_b13_choice_questions_are_quiz_and_fill_is_not(): void
+    public function test_single_card_choice_questions_are_quiz_regardless_of_bloom_and_fill_is_not(): void
     {
         [$courseId, $cardId] = $this->seedCourse();
         $b12 = $this->createChoice($courseId, [$cardId], '概念選擇題', 'B12');
@@ -135,11 +142,11 @@ class KnowledgeCardQuizApiTest extends TestCase
                 ->getJson($base)
                 ->assertOk()
                 ->assertJsonPath('has_quiz', true)
-                ->assertJsonPath('question_count', 2)
+                ->assertJsonPath('question_count', 3)
                 ->json('questions'),
         )->pluck('id');
 
-        $this->assertEqualsCanonicalizing([$b12->id, $b13->id], $quizIds->all());
+        $this->assertEqualsCanonicalizing([$b12->id, $b13->id, $apply->id], $quizIds->all());
 
         $this->withToken($token)
             ->postJson("{$base}/questions/{$fill->id}", ['answers' => ['1' => 'echo']])
@@ -153,6 +160,11 @@ class KnowledgeCardQuizApiTest extends TestCase
         $this->withToken($token)
             ->postJson("{$base}/questions/{$b13->id}", ['option_id' => $this->correctOption($b13)])
             ->assertOk()
+            ->assertJsonPath('completed', false);
+
+        $this->withToken($token)
+            ->postJson("{$base}/questions/{$apply->id}", ['option_id' => $this->correctOption($apply)])
+            ->assertOk()
             ->assertJsonPath('completed', true);
 
         $practiceIds = collect(
@@ -164,8 +176,8 @@ class KnowledgeCardQuizApiTest extends TestCase
 
         $this->assertFalse($practiceIds->contains($b12->id));
         $this->assertFalse($practiceIds->contains($b13->id));
+        $this->assertFalse($practiceIds->contains($apply->id));
         $this->assertTrue($practiceIds->contains($fill->id));
-        $this->assertTrue($practiceIds->contains($apply->id));
 
         $this->withToken($token)
             ->getJson("/api/v1/student/questions/{$b12->id}")
@@ -268,7 +280,7 @@ class KnowledgeCardQuizApiTest extends TestCase
     {
         [$courseId, $cardId, $otherCardId] = $this->seedCourse();
         $remember = $this->createChoice($courseId, [$cardId], '記憶題', 'B11');
-        $apply = $this->createChoice($courseId, [$otherCardId], '應用題', 'B31');
+        $apply = $this->createFill($courseId, [$otherCardId], 'B31');
         $this->createCoding($courseId, [$cardId]);
 
         $classmate = Student::query()->create([
@@ -282,7 +294,7 @@ class KnowledgeCardQuizApiTest extends TestCase
         QuestionRecord::query()->create([
             'student_id' => $classmate->id,
             'question_id' => $apply->id,
-            'result' => (string) $this->wrongOption($apply),
+            'result' => 'wrong',
             'system_status' => QuestionRecord::STATUS_WRONG,
             'teacher_status' => QuestionRecord::STATUS_WRONG,
         ]);
@@ -309,7 +321,7 @@ class KnowledgeCardQuizApiTest extends TestCase
             ->assertJsonPath('completed', true);
 
         $this->withToken($token)
-            ->postJson("/api/v1/student/questions/{$apply->id}/submit", ['option_id' => $this->correctOption($apply)])
+            ->postJson("/api/v1/student/questions/{$apply->id}/submit", ['answers' => ['1' => 'echo']])
             ->assertOk();
 
         $response = $this->withToken($token)
